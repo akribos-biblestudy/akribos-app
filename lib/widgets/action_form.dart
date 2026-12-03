@@ -58,6 +58,7 @@ class ActionForm extends StatefulWidget {
     this.submitLabel = 'Speichern',
     this.reload,
     this.onResult,
+    this.failureMessage,
     this.confirmation,
     this.shouldSaveAutofill,
   });
@@ -67,6 +68,7 @@ class ActionForm extends StatefulWidget {
   final Future<void> Function()? reload;
   final Future<void> Function(ApiResult result)? onResult;
   final String? confirmation;
+  final String Function(ApiResult result)? failureMessage;
 
   /// Only the caller knows whether this response confirmed new credentials.
   final bool Function(ApiResult result)? shouldSaveAutofill;
@@ -235,7 +237,10 @@ class _ActionFormState extends State<ActionForm> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  _result!.isSuccess ? 'Gespeichert.' : _result!.message,
+                  _result!.isSuccess
+                      ? 'Gespeichert.'
+                      : (widget.failureMessage?.call(_result!) ??
+                            _result!.message),
                   style: TextStyle(
                     color: _result!.isSuccess
                         ? Theme.of(context).colorScheme.primary

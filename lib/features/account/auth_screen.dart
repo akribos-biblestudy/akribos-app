@@ -207,10 +207,17 @@ class _LoginFormState extends State<_LoginForm> {
     }
   }
 
+  String _failureMessage(ApiResult result) =>
+      result.data['error'] == 'unavailable'
+      ? 'Die Anmeldung ist mit dieser Adresse derzeit nicht möglich.'
+      : result.message;
+
   Future<void> _result(ApiResult result) async {
     if (!mounted) return;
     if (result.isRedirect) {
-      if (result.location!.startsWith('/login')) {
+      if (result.location == widget.path) {
+        await widget.reload();
+      } else if (result.location!.startsWith('/login')) {
         await AppScope.of(context).open(result.location!);
       } else {
         final scope = AppScope.of(context);
@@ -256,7 +263,7 @@ class _LoginFormState extends State<_LoginForm> {
             child: Text(_email, textAlign: TextAlign.center),
           ),
         ActionForm(
-          key: ValueKey('$_step:$_email'),
+          key: ValueKey(_step),
           title: switch (_step) {
             'password' => 'Mit Passwort anmelden',
             'code' => 'Code aus deiner E-Mail',
@@ -323,6 +330,7 @@ class _LoginFormState extends State<_LoginForm> {
               _step == 'password' &&
               result.isRedirect &&
               !Uri.parse(result.location!).path.startsWith('/login'),
+          failureMessage: _failureMessage,
           onResult: _result,
         ),
         if (_step == 'code')
@@ -335,7 +343,7 @@ class _LoginFormState extends State<_LoginForm> {
                 {'email': _email, 'redirectTo': redirectTo},
               );
               if (!result.isSuccess && !result.isRedirect && context.mounted) {
-                showError(context, result.message);
+                showError(context, _failureMessage(result));
               }
               await _result(result);
             },

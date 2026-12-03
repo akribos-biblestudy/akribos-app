@@ -96,6 +96,86 @@ void main() {
       expect(find.textContaining('ungültig, abgelaufen'), findsOneWidget);
     },
   );
+  testWidgets('a rejected address shows the login error on the first tap', (
+    tester,
+  ) async {
+    const email = 'reader@example.test';
+    setup(
+      (request) async => request.options.method == 'GET'
+          ? success({'pending': null, 'redirectTo': '/'})
+          : jsonResponse({
+              'type': 'failure',
+              'status': 400,
+              'data': {'step': 'email', 'email': email, 'error': 'unavailable'},
+            }, status: 400),
+    );
+    await tester.pumpWidget(host(const AuthScreen(path: '/login')));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('E-Mail-Adresse'), email);
+    await tester.tap(find.text('Weiter'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Die Anmeldung ist mit dieser Adresse derzeit nicht möglich.'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<TextField>(field('E-Mail-Adresse')).controller!.text,
+      email,
+    );
+    expect(
+      adapter.requests.where((r) => r.options.method == 'POST'),
+      hasLength(1),
+    );
+  });
+
+  testWidgets(
+    'email sign-in reloads an unchanged challenge URL and submits the code',
+    (tester) async {
+      const login = '/login?redirectTo=%2Fsettings';
+      const email = 'reader@example.test';
+      setup((request) async {
+        final challenge = (request.options.headers['cookie'] as String? ?? '')
+            .contains('app-email-login=challenge');
+        if (request.options.method == 'GET') {
+          return success({
+            'pending': challenge ? {'email': email} : null,
+            'redirectTo': '/settings',
+          });
+        }
+        if (request.options.uri.queryParameters['action'] == 'start') {
+          return jsonResponse(
+            {'type': 'redirect', 'status': 303, 'location': login},
+            headers: {
+              'set-cookie': [
+                'app-email-login=challenge; Path=/api/app; Secure; HttpOnly',
+              ],
+            },
+          );
+        }
+        expect(challenge, isTrue);
+        expect(request.json['fields']['code'], '001234');
+        return jsonResponse({
+          'type': 'redirect',
+          'status': 303,
+          'location': '/settings',
+        });
+      });
+      await tester.pumpWidget(host(const AuthScreen(path: login)));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('E-Mail-Adresse'), email);
+      await tester.tap(find.text('Weiter'));
+      await tester.pumpAndSettle();
+      expect(field('Sechsstelliger Code'), findsOneWidget);
+      expect(find.text(email), findsOneWidget);
+      expect(refreshes, 0);
+      await tester.enterText(field('Sechsstelliger Code'), '001234');
+      await tester.tap(find.text('Anmelden'));
+      await tester.pumpAndSettle();
+      expect(opened, ['/settings']);
+      expect(refreshes, 1);
+    },
+  );
+
   testWidgets(
     'a restarted email flow navigates to the challenge URL instead of reloading restart',
     (tester) async {

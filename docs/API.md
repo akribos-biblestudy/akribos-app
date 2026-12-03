@@ -145,6 +145,8 @@ automatische Wiederholung; bestätigte Stellen und eine bereits angelegte Notiz 
 Für die Code-Anmeldung wird nur der native Challenge-Cookie umbenannt: `app-email-login`, HttpOnly,
 Pfad `/api/app`. Die bestehende Anmeldelogik sieht ihn als `email-login`. Webanmeldung und native
 Anmeldung beeinflussen ihre Challenge-Cookies nicht gegenseitig. Der Sitzungscookie bleibt derselbe.
+Nach einem erfolgreichen Codeversand lädt die App das Anmeldeziel mit dem Challenge-Cookie,
+auch wenn diese Adresse bereits geöffnet ist. Die Antwort liefert die ausstehende Code-Eingabe.
 
 Jede Protokollantwort setzt `private, no-store`, `Vary: Cookie` und `noindex, nofollow`. Es gibt kein
 offenes CORS, keinen frei wählbaren Upstream und keine Umgehung der öffentlichen API-Lizenzgrenze.
