@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/json.dart';
 import '../../theme/akribos_theme.dart';
+import 'reader_bottom_sheet.dart';
 import 'verse_text.dart';
 
 /// A fixed-size action overview; account-sized catalogues live on separate pages.
@@ -19,7 +20,7 @@ Future<String?> showReaderVerseMenu(
   ReaderMenuPage initialPage = ReaderMenuPage.actions,
   bool multiple = false,
   bool canSelectVerse = false,
-}) => showModalBottomSheet<String>(
+}) => showReaderBottomSheet<String>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,

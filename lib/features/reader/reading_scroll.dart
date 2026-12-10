@@ -42,3 +42,51 @@ class _ReadingScrollState extends State<ReadingScroll> {
         child: widget.child,
       );
 }
+
+/// Grow or collapse an app control without replacing the reader underneath it.
+class ReadingChrome extends StatelessWidget {
+  const ReadingChrome({
+    super.key,
+    required this.visible,
+    required this.child,
+    this.axis = Axis.vertical,
+    this.alignment = Alignment.topCenter,
+  });
+
+  final bool visible;
+  final Widget child;
+  final Axis axis;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return visible ? child : const SizedBox.shrink();
+    }
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInOutCubic,
+      layoutBuilder: (active, outgoing) => Stack(
+        alignment: alignment,
+        children: [
+          for (final entry in outgoing)
+            IgnorePointer(
+              key: entry.key,
+              child: ExcludeSemantics(child: entry),
+            ),
+          ?active,
+        ],
+      ),
+      transitionBuilder: (content, animation) => SizeTransition(
+        axis: axis,
+        alignment: alignment,
+        sizeFactor: animation,
+        child: FadeTransition(opacity: animation, child: content),
+      ),
+      child: visible
+          ? KeyedSubtree(key: const ValueKey(true), child: child)
+          : const SizedBox.shrink(key: ValueKey(false)),
+    );
+  }
+}

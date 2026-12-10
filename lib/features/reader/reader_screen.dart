@@ -12,6 +12,7 @@ import '../../widgets/common.dart';
 import '../search/search_screen.dart';
 import 'books.dart';
 import 'passage_picker.dart';
+import 'reader_bottom_sheet.dart';
 import 'reader_dialogs.dart';
 import 'reader_controller.dart';
 import 'reader_lexicon_sheet.dart';
@@ -1140,7 +1141,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         _panes[tabId]?.currentState?.capturePosition() ??
         _deferredPositions[tabId] ??
         asMap(tab['reference']);
-    final value = await showModalBottomSheet<String>(
+    final value = await showReaderBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -1171,7 +1172,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     final owner = widget.store.userId;
     final generation = api.offlineIdentityGeneration;
     final cache = ReaderMetadataCache(api.origin, owner);
-    final resource = await showModalBottomSheet<Json>(
+    final resource = await showReaderBottomSheet<Json>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -1214,7 +1215,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     if (ids.isEmpty) return;
     final selected = ids.length == 1
         ? ids.first
-        : await showModalBottomSheet<String>(
+        : await showReaderBottomSheet<String>(
             context: context,
             showDragHandle: true,
             builder: (context) => SafeArea(
@@ -1388,7 +1389,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       final resource = asMaps(
         _data['readerResources'],
       ).firstWhere((item) => item['id'] == tab['resourceId'], orElse: () => {});
-      await showModalBottomSheet<void>(
+      await showReaderBottomSheet<void>(
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
@@ -1460,7 +1461,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
 
   Future<void> _showTabs() async {
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await showReaderBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1941,8 +1942,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              if (!widget.focusedReading)
-                PopupMenuButton<String>(
+              ReadingChrome(
+                visible: !widget.focusedReading,
+                axis: Axis.horizontal,
+                alignment: Alignment.centerRight,
+                child: PopupMenuButton<String>(
                   tooltip: 'Tab-Einstellungen',
                   onSelected: (action) => _tabMenu(tile, tab, action),
                   itemBuilder: (context) => [
@@ -1978,6 +1982,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+              ),
             ],
           ),
           if (_scope!.eInk)

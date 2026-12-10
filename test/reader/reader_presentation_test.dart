@@ -44,11 +44,22 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    const fullscreen = MethodChannel('de.akribos.app/reading');
+    final systemMode = <bool>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(fullscreen, (call) async {
+      expect(call.method, 'setFocused');
+      systemMode.add(call.arguments as bool);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(fullscreen, null));
     SharedPreferences.setMockInitialValues({});
     final api = _PresentationApi(readerFixture());
     addTearDown(api.dispose);
     await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
     await tester.pumpAndSettle();
+    expect(systemMode, [true]);
     final scroll = find.byType(CustomScrollView);
     final controller = tester.widget<CustomScrollView>(scroll).controller;
     final menus = find.byTooltip('Tab-Einstellungen');
@@ -56,7 +67,11 @@ void main() {
     expect(find.text('Suchen'), findsOneWidget);
 
     await tester.drag(scroll, const Offset(0, -450));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Suchen'), findsOneWidget);
     await tester.pumpAndSettle();
+    expect(systemMode, [true]);
     expect(menus, findsNothing);
     expect(find.text('Suchen'), findsNothing);
     expect(

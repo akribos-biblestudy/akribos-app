@@ -71,8 +71,9 @@ semantics and cover fast flings, reflow and disabling/re-enabling semantics. Fra
 build/raster values alone miss semantic work after compositing; verify fast release-device
 gestures and post-release scrolling with native thread traces and practical feedback.
 
-Word-triggered lexicon lookup is a temporary draggable bottom sheet using the read-only
-Strong API. Keep the source Bible mounted with its scroll position and workspace untouched;
+Word-triggered lexicon lookup is a temporary bottom sheet using the read-only
+Strong API. Reader bottom sheets dismiss on a deliberate downward pull when the touched
+scrollable has reached its start. Content scrolls normally until it reaches that edge. Keep the source Bible mounted with its scroll position and workspace untouched;
 Back and dismiss return to it. Explicit lexicon resources still work as normal tabs. Carry
 source resource, reference, word and wordPosition into lookups. Tab groups use the web
 palette plus visible letters; E-Ink must retain labels without depending on color.
@@ -168,8 +169,10 @@ normal phone/tablet portrait and landscape sizes. Copying is available through t
 share sheet on Android and iOS; preserve the verse/reference/URL text and iPad popover origin.
 Offer whole-verse marking only; there is no word/partial-marking creation entry or handler.
 Existing partial highlights retain rendering and source-bound deletion without data migration.
-In E-Ink flow text, the next verse begins on a new line after a visible highlight label;
-consecutive highlights without a visible end label continue normally.
+In monochrome E-Ink flow text, the next verse starts on a new line after the visible
+end-of-run highlight label. Color E-Ink draws stronger, opaque colored underlines
+with no trailing labels. All modes show saved highlight names on a separate line
+above selected verses. These display spans must leave stored word indices intact.
 Keep arbitrary highlight/list catalogues in separate choice pages; system Back returns to
 the overview. Preserve the remaining action codes and ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
@@ -293,11 +296,12 @@ dark/light/E-Ink, lists, tables, footnotes, undo and conflicts. iOS device accep
 remains separate from Linux checks. The retained native source/reader widgets are
 not a second writer for an active web document.
 
+Die Werkauswahl hat feste Tabs für Bibeln, Kommentare, Lexika und Querverweise.
 Der lokale Werkkatalog enthält ausschließlich Anzeige-Metadaten. Nach Server
 und Konto getrennt speichern und nach Offline-Identitätsprüfung anzeigen.
 Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
 
-Die Vollbild-Leseansicht reagiert ausschließlich auf vertikale Nutzergesten im
-Bibeltext. Positionsnachführung, programmatische Sprünge, Tabwechsel und
-Scrollen in der Notizenspalte lösen sie nicht aus. Beim Ein-/Ausblenden der
-Leisten bleibt der Reader-Viewport mit demselben Scrollcontroller eingebunden.
+Die App blendet ihre Systemleisten ab dem Start aus. Die Lesemenüs reagieren
+auf vertikale Nutzergesten im Bibeltext und auf einen Tipp auf die Stellenleiste.
+Beim animierten Wechsel bleibt der Scrollcontroller des Readers eingebunden.
+E-Ink und reduzierte Bewegung schalten die Übergangsanimation ab.

@@ -16,6 +16,7 @@ import 'features/account/auth_screen.dart';
 import 'features/collections/collections_screen.dart';
 import 'features/documents/documents_screen.dart';
 import 'features/help/help_screen.dart';
+import 'features/reader/reading_scroll.dart';
 import 'features/reader/reader_screen.dart';
 import 'features/reader/offline_reader_screen.dart';
 import 'features/reader/offline_resource_manager.dart';
@@ -250,7 +251,6 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     if (!mounted || _focusedReading == focused) return;
     if (focused && _offlinePackages == null && _activeBranch != 0) return;
     setState(() => _focusedReading = focused);
-    unawaited(_applyReadingSystemUi(focused));
   }
 
   final _readerController = ReaderController();
@@ -329,6 +329,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    unawaited(_applyReadingSystemUi(true));
     WidgetsBinding.instance.addObserver(this);
     widget.api.onReaderConnectionFailure = () {
       _readerFailurePending = true;
@@ -1202,7 +1203,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_focusedReading && state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed) {
       unawaited(_applyReadingSystemUi(true));
     }
     if (state == AppLifecycleState.resumed && _offlinePackages != null) {
@@ -1463,7 +1464,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    if (_focusedReading) unawaited(_applyReadingSystemUi(false));
+    unawaited(_applyReadingSystemUi(false));
     _removeOfflineCheckOverlay();
     if (_automaticBlockAttached) {
       _automaticBlock?.remove();
@@ -1620,14 +1621,14 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
                     excluding: _offlineRechecking,
                     child: Column(
                       children: [
-                        if (_focusedReading)
-                          const SizedBox.shrink()
-                        else
-                          TextButton.icon(
+                        ReadingChrome(
+                          visible: !_focusedReading,
+                          child: TextButton.icon(
                             onPressed: _start,
                             icon: const Icon(Icons.wifi),
                             label: const Text('Online erneut verbinden'),
                           ),
+                        ),
                         Expanded(
                           child: OfflineReaderScreen(
                             packages: _offlinePackages!,
@@ -1695,6 +1696,57 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     }
     final user = asMap(widget.api.bootstrap['user']);
     final scheme = Theme.of(context).colorScheme;
+    final header = AppBar(
+      primary: false,
+      toolbarHeight: 52,
+      titleSpacing: 16,
+      title: Semantics(
+        label: 'Akribos – Lesen',
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: _ready
+              ? () => _open(_branchPaths[0]!, preserveReader: true)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Image.asset(
+              'assets/brand/wordmark.png',
+              width: 108,
+              height: 29,
+              fit: BoxFit.contain,
+              color: widget.eInk ? Colors.black : null,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+      ),
+      leading: _history.isNotEmpty && _activeBranch != 0
+          ? IconButton(
+              tooltip: 'Zurück',
+              onPressed: _back,
+              icon: const Icon(Icons.arrow_back, size: 22),
+            )
+          : null,
+      actions: [
+        IconButton(
+          tooltip: user.isEmpty ? 'Anmelden' : 'Konto',
+          onPressed: _ready
+              ? () => _open(user.isEmpty ? '/login' : '/account')
+              : null,
+          icon: Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.person_outline_rounded, size: 19),
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
+    );
     return PopScope(
       canPop: _history.isEmpty && !_hasGuard && !_focusedReading,
       onPopInvokedWithResult: (didPop, result) {
@@ -1706,113 +1758,64 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
-        appBar: _focusedReading
-            ? null
-            : AppBar(
-                toolbarHeight: 52,
-                titleSpacing: 16,
-                title: Semantics(
-                  label: 'Akribos – Lesen',
-                  button: true,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: _ready
-                        ? () => _open(_branchPaths[0]!, preserveReader: true)
-                        : null,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Image.asset(
-                        'assets/brand/wordmark.png',
-                        width: 108,
-                        height: 29,
-                        fit: BoxFit.contain,
-                        color: widget.eInk ? Colors.black : null,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ),
-                ),
-                leading: _history.isNotEmpty && _activeBranch != 0
-                    ? IconButton(
-                        tooltip: 'Zurück',
-                        onPressed: _back,
-                        icon: const Icon(Icons.arrow_back, size: 22),
-                      )
-                    : null,
-                actions: [
-                  IconButton(
-                    tooltip: user.isEmpty ? 'Anmelden' : 'Konto',
-                    onPressed: _ready
-                        ? () => _open(user.isEmpty ? '/login' : '/account')
-                        : null,
-                    icon: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.person_outline_rounded, size: 19),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ),
         body: SafeArea(
           bottom: _focusedReading,
-          child: !_ready
-              ? _startup(context)
-              : Column(
-                  children: [
-                    if (_focusedReading)
-                      const SizedBox.shrink()
-                    else
-                      const AppUpdateNotice(),
-                    Expanded(
-                      child: IndexedStack(
+          child: Column(
+            children: [
+              ReadingChrome(visible: !_focusedReading, child: header),
+              if (_ready)
+                ReadingChrome(
+                  visible: !_focusedReading,
+                  child: const AppUpdateNotice(),
+                ),
+              Expanded(
+                child: !_ready
+                    ? _startup(context)
+                    : IndexedStack(
                         index: _activeBranch,
                         children: List.generate(4, _branchScreen),
                       ),
-                    ),
-                  ],
-                ),
+              ),
+            ],
+          ),
         ),
-        bottomNavigationBar: _ready && !_focusedReading
-            ? ListenableBuilder(
-                listenable: _readerController,
-                builder: (context, _) => FloatingNavigationBar(
-                  selectedIndex: _selected,
-                  onSelected: _select,
-                  eInk: widget.eInk,
-                  destinations: [
-                    const FloatingNavigationDestination(
-                      label: 'Lesen',
-                      icon: Icon(Icons.menu_book_outlined),
-                      selectedIcon: Icon(Icons.menu_book_rounded),
-                    ),
-                    const FloatingNavigationDestination(
-                      label: 'Suchen',
-                      icon: Icon(Icons.search_rounded),
-                    ),
-                    FloatingNavigationDestination(
-                      label: 'Tabs',
-                      semanticLabel:
-                          'Tabs, ${_readerController.tabCount} geöffnet',
-                      icon: _TabCountIcon(count: _readerController.tabCount),
-                    ),
-                    const FloatingNavigationDestination(
-                      label: 'Notizen',
-                      icon: Icon(Icons.edit_note_outlined),
-                      selectedIcon: Icon(Icons.edit_note_rounded),
-                    ),
-                    const FloatingNavigationDestination(
-                      label: 'Mehr',
-                      icon: Icon(Icons.more_horiz_rounded),
-                    ),
-                  ],
+        bottomNavigationBar: ReadingChrome(
+          visible: _ready && !_focusedReading,
+          alignment: Alignment.bottomCenter,
+          child: ListenableBuilder(
+            listenable: _readerController,
+            builder: (context, _) => FloatingNavigationBar(
+              selectedIndex: _selected,
+              onSelected: _select,
+              eInk: widget.eInk,
+              destinations: [
+                const FloatingNavigationDestination(
+                  label: 'Lesen',
+                  icon: Icon(Icons.menu_book_outlined),
+                  selectedIcon: Icon(Icons.menu_book_rounded),
                 ),
-              )
-            : null,
+                const FloatingNavigationDestination(
+                  label: 'Suchen',
+                  icon: Icon(Icons.search_rounded),
+                ),
+                FloatingNavigationDestination(
+                  label: 'Tabs',
+                  semanticLabel: 'Tabs, ${_readerController.tabCount} geöffnet',
+                  icon: _TabCountIcon(count: _readerController.tabCount),
+                ),
+                const FloatingNavigationDestination(
+                  label: 'Notizen',
+                  icon: Icon(Icons.edit_note_outlined),
+                  selectedIcon: Icon(Icons.edit_note_rounded),
+                ),
+                const FloatingNavigationDestination(
+                  label: 'Mehr',
+                  icon: Icon(Icons.more_horiz_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

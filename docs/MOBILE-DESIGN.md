@@ -37,9 +37,8 @@ vorhandene Konflikte und sichern ausstehende Dokument- und Readeränderungen.
 Beim Öffnen zeigt die Hauptnavigation „Suche“ das aktuell im Reader gewählte Werk samt Titel.
 Nach einem Werkwechsel wird der bisherige Suchbegriff für dieses Werk erneut gesucht; Buchfilter
 und Ergebnisseite werden zurückgesetzt. Beim selben Werk bleibt der Suchstand erhalten. Während
-des Lesens wird keine Hintergrundsuche ausgeführt; das Werk wird ausschließlich im Reader gewählt. Die
-Werksuche im Reader ist über das Tabmenü erreichbar; neben dem Stellenfeld gibt es keinen
-zusätzlichen Suchbutton. „Notizen“ startet immer in der reinen Notizbibliothek; Ausarbeitungen
+des Lesens wird keine Hintergrundsuche ausgeführt. Die Werkauswahl im Reader hat vier Tabs
+für Bibeln, Kommentare, Lexika und Querverweise. „Notizen“ startet immer in der reinen Notizbibliothek; Ausarbeitungen
 haben dort einen eigenen Wechsel. Import und Vorlagen entfallen, Boardspalten sind nur lesbar;
 Dokumente können weiterhin zwischen ihnen verschoben werden.
 
@@ -55,8 +54,8 @@ Symbole und lokal gebündelten Schriften.
 ## Wortstudie und Tagdarstellung
 
 Wortklicks öffnen ausschließlich Lexikoninhalte als fast bildschirmhohen Dialog von unten.
-Der Griff, eine sichtbare Schließen-Schaltfläche und die System-Zurück-Geste führen zurück
-zum unveränderten Bibeltext. Der Dialog nutzt lesende API-Aufrufe statt einen neuen
+Der Griff, die Schließen-Schaltfläche, die System-Zurück-Geste und ein Zug nach
+unten am oberen Rand des Inhalts führen zurück zum unveränderten Bibeltext. Der Dialog nutzt lesende API-Aufrufe statt einen neuen
 Ressourcentab anzulegen. Andere Werke behalten die normale Tabnavigation; ein bewusst
 geöffnetes Lexikon kann ebenfalls als dauerhafter Ressourcentab bestehen bleiben.
 
@@ -127,5 +126,10 @@ Akribos-Oberfläche stammen; tatsächliche Prüfstände stehen separat in VALIDA
 
 Der E-Ink-Modus bietet Schwarzweiß und Farb-E-Ink. Beide Varianten verwenden
 weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
-Farb-E-Ink ergänzt kontrastreiche Akzente und farbige, weiterhin beschriftete
-Tabgruppen. Die Geräteauswahl bleibt eine lokale Einstellung.
+Farb-E-Ink ergänzt kontrastreiche Akzente, farbige Tabgruppen und kräftige
+farbige Unterstriche für Markierungen. Der Markierungsname steht bei Auswahl
+eines Verses in einer eigenen Zeile darüber. Die Geräteauswahl bleibt lokal.
+
+Die App startet im System-Vollbild. In der Leseansicht gleiten die App-Leisten
+beim Scrollen ein und aus. Die Stellenleiste bleibt dabei sichtbar und öffnet
+die ausgeblendeten Menüs per Tipp. E-Ink und reduzierte Bewegung wechseln sofort.
