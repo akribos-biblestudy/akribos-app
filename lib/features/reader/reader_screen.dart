@@ -1914,6 +1914,20 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     final query = asString(_searches[tab['id']]);
     final tabKey = asString(tab['id']);
     final selecting = _selectionTab == '$tabKey:${resource['id']}';
+    final controller = widget.controller;
+    final ownsLocation =
+        controller != null &&
+        widget.active &&
+        _mobileTile == tile['id'] &&
+        _shownTab(tile)['id'] == tab['id'];
+    final showHeader = !widget.focusedReading || controller == null;
+    final duration =
+        View.of(context)
+            .platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 260);
     final paneKey = _panes.putIfAbsent(
       tabKey,
       () => GlobalKey<_ChapterPaneState>(),
@@ -1924,94 +1938,123 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       ),
       child: Column(
         children: [
-          ReadingChrome(
-            visible: !widget.focusedReading || widget.controller == null,
-            child: Column(
-              children: [
-                Row(
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: showHeader ? 1 : 0),
+            duration: duration,
+            curve: Curves.easeInOutCubic,
+            builder: (_, size, child) => ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: size,
+                child: child,
+              ),
+            ),
+            child: IgnorePointer(
+              ignoring: !showHeader,
+              child: ExcludeSemantics(
+                excluding: !showHeader,
+                child: Column(
                   children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: widget.focusedReading
-                            ? () => widget.onReadingFocusChanged?.call(false)
-                            : () => _goTo(tile, tab),
-                        child: ValueListenableBuilder(
-                          valueListenable: _referenceRevision,
-                          builder: (context, _, _) {
-                            // Resolve the current tab, since a navigation can replace
-                            // the workspace without recreating this pane.
-                            final currentTile = asMaps(_workspace['tiles'])
-                                .firstWhere(
-                                  (item) => item['id'] == tile['id'],
-                                  orElse: () => tile,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextButton(
+                            onPressed: widget.focusedReading
+                                ? () =>
+                                      widget.onReadingFocusChanged?.call(false)
+                                : () => _goTo(tile, tab),
+                            child: ValueListenableBuilder(
+                              valueListenable: _referenceRevision,
+                              builder: (context, _, _) {
+                                // Resolve the current tab, since a navigation can replace
+                                // the workspace without recreating this pane.
+                                final currentTile = asMaps(_workspace['tiles'])
+                                    .firstWhere(
+                                      (item) => item['id'] == tile['id'],
+                                      orElse: () => tile,
+                                    );
+                                final currentTab = asMaps(currentTile['tabs'])
+                                    .firstWhere(
+                                      (item) => item['id'] == tab['id'],
+                                      orElse: () => tab,
+                                    );
+                                final reference = referenceLabel(
+                                  asMap(currentTab['reference']),
                                 );
-                            final currentTab = asMaps(currentTile['tabs'])
-                                .firstWhere(
-                                  (item) => item['id'] == tab['id'],
-                                  orElse: () => tab,
+                                final label = Text(
+                                  key: ownsLocation
+                                      ? controller.readingLocationOrigin
+                                      : null,
+                                  '${_resourceTitle(tab)} · $reference',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 );
-                            final reference = referenceLabel(
-                              asMap(currentTab['reference']),
-                            );
-                            return Text(
-                              '${_resourceTitle(tab)} · $reference',
-                              maxLines: 1,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                if (!ownsLocation) return label;
+                                return ValueListenableBuilder(
+                                  valueListenable:
+                                      controller.readingLocationInFlight,
+                                  child: label,
+                                  builder: (_, moving, child) => Opacity(
+                                    opacity: moving ? 0 : 1,
+                                    child: child,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        if (!widget.focusedReading)
+                          PopupMenuButton<String>(
+                            tooltip: 'Tab-Einstellungen',
+                            onSelected: (action) => _tabMenu(tile, tab, action),
+                            itemBuilder: (context) => [
+                              const PopupMenuItem(
+                                value: 'replace',
+                                child: Text('Werk wechseln'),
                               ),
-                              overflow: TextOverflow.ellipsis,
-                            );
-                          },
-                        ),
-                      ),
+                              const PopupMenuItem(
+                                value: 'close',
+                                child: Text('Tab schließen'),
+                              ),
+                              if (resource['kind'] == 'lexicon')
+                                const PopupMenuItem(
+                                  value: 'lookup',
+                                  child: Text('Lexikoneintrag öffnen'),
+                                ),
+                              const PopupMenuItem(
+                                value: 'details',
+                                child: Text('Informationen zum Werk'),
+                              ),
+                              const PopupMenuDivider(),
+                              for (final link in ['', 'A', 'B', 'C', 'D', 'E'])
+                                PopupMenuItem(
+                                  value: 'link:$link',
+                                  child: _groupChoice(tab, link),
+                                ),
+                            ],
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: ReaderGroupBadge(
+                                linkSet: tab['linkSet'] as String?,
+                                eInk: _scope!.eInk,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    if (!widget.focusedReading)
-                      PopupMenuButton<String>(
-                        tooltip: 'Tab-Einstellungen',
-                        onSelected: (action) => _tabMenu(tile, tab, action),
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'replace',
-                            child: Text('Werk wechseln'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'close',
-                            child: Text('Tab schließen'),
-                          ),
-                          if (resource['kind'] == 'lexicon')
-                            const PopupMenuItem(
-                              value: 'lookup',
-                              child: Text('Lexikoneintrag öffnen'),
-                            ),
-                          const PopupMenuItem(
-                            value: 'details',
-                            child: Text('Informationen zum Werk'),
-                          ),
-                          const PopupMenuDivider(),
-                          for (final link in ['', 'A', 'B', 'C', 'D', 'E'])
-                            PopupMenuItem(
-                              value: 'link:$link',
-                              child: _groupChoice(tab, link),
-                            ),
-                        ],
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: ReaderGroupBadge(
-                            linkSet: tab['linkSet'] as String?,
-                            eInk: _scope!.eInk,
-                          ),
-                        ),
+                    if (_scope!.eInk)
+                      const SizedBox(
+                        width: double.infinity,
+                        height: 2,
+                        child: ColoredBox(color: Colors.black),
                       ),
                   ],
                 ),
-                if (_scope!.eInk)
-                  const SizedBox(
-                    width: double.infinity,
-                    height: 2,
-                    child: ColoredBox(color: Colors.black),
-                  ),
-              ],
+              ),
             ),
           ),
           if (query.isNotEmpty)

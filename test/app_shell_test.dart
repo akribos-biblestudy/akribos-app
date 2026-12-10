@@ -240,18 +240,45 @@ void main() {
 
     final viewport = find.byType(CustomScrollView).hitTestable().first;
     final normalTop = tester.getTopLeft(viewport).dy;
+    final logoCenter = tester.getCenter(logo);
+    final headerHeight = tester.getSize(header).height;
+    final originKey = tester
+        .widget<ReaderScreen>(find.byType(ReaderScreen).first)
+        .controller!
+        .readingLocationOrigin;
+    final origin = tester.getCenter(find.byKey(originKey));
     expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsOneWidget);
     await tester.drag(viewport, const Offset(0, -180));
+    await tester.pump();
+    final location = find.byTooltip('Lesemenüs einblenden');
+    final flightStart = tester.getCenter(location);
+    await tester.pump(const Duration(milliseconds: 125));
+    final midpoint = tester.getCenter(location);
     await tester.pumpAndSettle();
+    final destination = tester.getCenter(location);
+    expect(flightStart.dx, closeTo(origin.dx, 1));
+    expect(flightStart.dy, closeTo(origin.dy, 1));
+    expect(midpoint.dx, inExclusiveRange(destination.dx, flightStart.dx));
+    expect(midpoint.dy, inExclusiveRange(destination.dy, flightStart.dy));
+    expect(destination.dy, closeTo(logoCenter.dy, 1));
+    expect(tester.getSize(header).height, headerHeight);
+    expect(
+      tester.getRect(location).left - tester.getRect(header).left,
+      greaterThan(30),
+    );
     expect(logo, findsNothing);
     expect(account, findsNothing);
     expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsNothing);
-    final location = find.byTooltip('Lesemenüs einblenden');
     final locationRef = find.descendant(
       of: location,
       matching: find.textContaining(RegExp(r'^Joh3,[0-9]+')),
     );
     expect(locationRef, findsOneWidget);
+    final referenceText = tester.widget<Text>(locationRef);
+    expect(
+      referenceText.style?.color,
+      Theme.of(tester.element(locationRef)).colorScheme.primary,
+    );
     expect(
       find.descendant(of: location, matching: find.text('Testübersetzung ·')),
       findsOneWidget,
@@ -271,6 +298,11 @@ void main() {
     expect(tester.widget<Text>(locationRef).data, isNot(initialLocation));
 
     await tester.tap(location);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    final returnMidpoint = tester.getCenter(location);
+    expect(returnMidpoint.dx, inExclusiveRange(destination.dx, origin.dx));
+    expect(returnMidpoint.dy, inExclusiveRange(destination.dy, origin.dy));
     await tester.pumpAndSettle();
     expect(logo, findsOneWidget);
     expect(account, findsOneWidget);

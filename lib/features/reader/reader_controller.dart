@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show GlobalKey;
 
 import '../../core/json.dart';
 import 'reader_companion.dart';
@@ -50,6 +51,8 @@ class ReaderController extends ChangeNotifier {
   String _activeTitle = '';
   ReaderSearchResource? _activeResource;
   bool _disposed = false;
+  final readingLocationOrigin = GlobalKey();
+  final readingLocationInFlight = ValueNotifier(false);
   Json _reference = {};
   final _readingLocation = ValueNotifier<({String title, Json reference})>((
     title: '',
@@ -141,6 +144,7 @@ class ReaderController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _readingLocation.dispose();
+    readingLocationInFlight.dispose();
     super.dispose();
   }
 }

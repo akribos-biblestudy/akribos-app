@@ -227,11 +227,16 @@ class _AppShell extends StatefulWidget {
   State<_AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
+class _AppShellState extends State<_AppShell>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   String _path = '/';
   final List<String> _history = [];
   static const _readingSystemUi = MethodChannel('de.akribos.app/reading');
   bool _focusedReading = false;
+  final _readingBody = GlobalKey();
+  final _readingLocationSlot = GlobalKey();
+  Rect? _readingLocationFrom;
+  late final AnimationController _readingLocationAnimation;
 
   Future<void> _applyReadingSystemUi(bool focused) async {
     try {
@@ -251,8 +256,66 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   void _setFocusedReading(bool focused) {
     if (!mounted || _focusedReading == focused) return;
     if (focused && _offlinePackages == null && _activeBranch != 0) return;
+    if (focused && _readingLocationAnimation.isDismissed) {
+      _readingLocationFrom = _locationBounds(
+        _readerController.readingLocationOrigin,
+      );
+    }
     setState(() => _focusedReading = focused);
+    if (_offlinePackages != null) {
+      _readingLocationAnimation.value = 0;
+      return;
+    }
+    _readerController.readingLocationInFlight.value = true;
+    if (View.of(context)
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      _readingLocationAnimation.value = focused ? 1 : 0;
+    } else if (focused) {
+      _readingLocationAnimation.forward();
+    } else {
+      _readingLocationAnimation.reverse();
+    }
   }
+
+  Rect? _locationBounds(GlobalKey key) {
+    final body = _readingBody.currentContext?.findRenderObject();
+    final child = key.currentContext?.findRenderObject();
+    if (body is! RenderBox ||
+        child is! RenderBox ||
+        !child.attached ||
+        !child.hasSize) {
+      return null;
+    }
+    return child.localToGlobal(Offset.zero, ancestor: body) & child.size;
+  }
+
+  Widget _movingReadingLocation(Widget title) => Positioned.fill(
+    child: LayoutBuilder(
+      builder: (_, _) => AnimatedBuilder(
+        animation: _readingLocationAnimation,
+        child: title,
+        builder: (_, child) {
+          final destination = _locationBounds(_readingLocationSlot);
+          if (destination == null) return const SizedBox.shrink();
+          final rect = Rect.lerp(
+            _readingLocationFrom ?? destination,
+            destination,
+            Curves.easeInOutCubic.transform(_readingLocationAnimation.value),
+          )!;
+          return Stack(
+            children: [
+              Positioned.fromRect(
+                rect: rect,
+                child: IgnorePointer(ignoring: !_focusedReading, child: child),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 
   final _readerController = ReaderController();
   final _branchPaths = <int, String>{
@@ -330,6 +393,16 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _readingLocationAnimation =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 260),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.dismissed && mounted) {
+            _readerController.readingLocationInFlight.value = false;
+            setState(() {});
+          }
+        });
     unawaited(_applyReadingSystemUi(true));
     WidgetsBinding.instance.addObserver(this);
     widget.api.onReaderConnectionFailure = () {
@@ -1476,6 +1549,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     widget.api.onReaderConnectionFailure = null;
     widget.api.onReaderConnectionRestored = null;
     _links?.cancel();
+    _readingLocationAnimation.dispose();
     _readerController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -1705,7 +1779,11 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
             : referenceLabel(location.reference);
         final title = location.title.isEmpty ? 'Lesen' : location.title;
         final label = reference.isEmpty ? title : '$title · $reference';
-        final style = Theme.of(context).textTheme.labelLarge;
+        final style = TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.primary,
+        );
         return Tooltip(
           message: 'Lesemenüs einblenden',
           child: Semantics(
@@ -1750,7 +1828,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     );
     final header = FullscreenAppBar(
       visible: !_focusedReading,
-      readingTitle: readingTitle,
+      readingSlot: _readingLocationSlot,
       title: Semantics(
         label: 'Akribos – Lesen',
         button: true,
@@ -1806,36 +1884,44 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
-        body: Column(
+        body: Stack(
+          key: _readingBody,
+          fit: StackFit.expand,
           children: [
-            header,
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: SafeArea(
-                  top: false,
-                  bottom: _focusedReading,
-                  child: Column(
-                    children: [
-                      if (_ready)
-                        ReadingChrome(
-                          visible: !_focusedReading,
-                          child: const AppUpdateNotice(),
-                        ),
-                      Expanded(
-                        child: !_ready
-                            ? _startup(context)
-                            : IndexedStack(
-                                index: _activeBranch,
-                                children: List.generate(4, _branchScreen),
-                              ),
+            Column(
+              children: [
+                header,
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: SafeArea(
+                      top: false,
+                      bottom: _focusedReading,
+                      child: Column(
+                        children: [
+                          if (_ready)
+                            ReadingChrome(
+                              visible: !_focusedReading,
+                              child: const AppUpdateNotice(),
+                            ),
+                          Expanded(
+                            child: !_ready
+                                ? _startup(context)
+                                : IndexedStack(
+                                    index: _activeBranch,
+                                    children: List.generate(4, _branchScreen),
+                                  ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
+            if (_focusedReading || _readingLocationAnimation.isAnimating)
+              _movingReadingLocation(readingTitle),
           ],
         ),
         bottomNavigationBar: ReadingChrome(

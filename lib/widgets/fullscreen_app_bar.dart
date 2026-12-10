@@ -11,13 +11,14 @@ class FullscreenAppBar extends StatelessWidget {
     required this.visible,
     required this.title,
     required this.account,
-    this.readingTitle,
+    this.readingSlot,
     this.back,
   });
 
   final bool visible;
   final Widget title, account;
-  final Widget? back, readingTitle;
+  final Widget? back;
+  final GlobalKey? readingSlot;
 
   static const _toolbarHeight = 52.0;
   static const _target = 48.0;
@@ -67,9 +68,6 @@ class FullscreenAppBar extends StatelessWidget {
         rightLaneStart = center + opening / 2;
       }
 
-      final readingLeft = left;
-      final readingEnd = hasCentralOpening ? leftLaneEnd : width - right;
-      final roomForReading = readingEnd - readingLeft >= _target;
       final leftTargets = back == null ? _target : 2 * _target;
       final hasRoomBesideCamera =
           leftLaneEnd - left >= leftTargets &&
@@ -80,6 +78,12 @@ class FullscreenAppBar extends StatelessWidget {
         leftLaneEnd = width - right - _target;
       }
 
+      final toolbarTop =
+          (hasRoomBesideCamera ? 0.0 : top) + _toolbarHeight - _target;
+      final readingLeft = left + 12;
+      final readingEnd = hasRoomBesideCamera && hasCentralOpening
+          ? leftLaneEnd
+          : width - right;
       final theme = Theme.of(context);
       final bar = ReadingChrome(
         visible: visible,
@@ -87,12 +91,7 @@ class FullscreenAppBar extends StatelessWidget {
           color: theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface,
           shape: theme.appBarTheme.shape,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              left,
-              (hasRoomBesideCamera ? 0 : top) + _toolbarHeight - _target,
-              right,
-              0,
-            ),
+            padding: EdgeInsets.fromLTRB(left, toolbarTop, right, 0),
             child: SizedBox(
               height: _target,
               child: Row(
@@ -114,34 +113,20 @@ class FullscreenAppBar extends StatelessWidget {
           ),
         ),
       );
-      return ConstrainedBox(
-        constraints: BoxConstraints(minHeight: top),
+      return SizedBox(
+        width: width,
+        height: math.max(top, toolbarTop + _target),
         child: Stack(
           alignment: Alignment.topLeft,
           children: [
             bar,
-            if (readingTitle != null)
-              ReadingChrome(
-                visible: !visible,
-                alignment: Alignment.bottomLeft,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: roomForReading
-                        ? readingLeft
-                        : system.left + _cornerInset,
-                    top: roomForReading ? 0 : top,
-                  ),
-                  child: SizedBox(
-                    width: roomForReading
-                        ? readingEnd - readingLeft
-                        : math.max(
-                            0,
-                            width - system.horizontal - 2 * _cornerInset,
-                          ),
-                    height: roomForReading ? math.max(top, 40) : 40,
-                    child: readingTitle,
-                  ),
-                ),
+            if (readingSlot != null)
+              Positioned(
+                left: readingLeft,
+                top: toolbarTop,
+                width: math.max(0, readingEnd - readingLeft),
+                height: _target,
+                child: SizedBox(key: readingSlot),
               ),
           ],
         ),
