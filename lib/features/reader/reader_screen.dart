@@ -1178,6 +1178,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       isScrollControlled: true,
       builder: (context) => ReaderResourcePicker(
         initial: asMaps(_data['readerResources']),
+        initialKind: asMaps(_data['readerResources'])
+            .where((row) => row['id'] == replace?['resourceId'])
+            .map((row) => asString(row['kind']))
+            .firstOrNull,
         refresh: () async {
           final rows = await api.loadReaderCatalog(owner);
           if (!mounted || generation != api.offlineIdentityGeneration) {

@@ -30,10 +30,12 @@ class ReaderResourcePicker extends StatefulWidget {
     super.key,
     required this.initial,
     this.refresh,
+    this.initialKind,
     this.offlineIds,
   });
 
   final List<Json> initial;
+  final String? initialKind;
   final Future<List<Json>> Function()? refresh;
   final Set<String>? offlineIds;
 
@@ -61,26 +63,64 @@ class _ReaderResourcePickerState extends State<ReaderResourcePicker> {
     }
   }
 
+  late final _kinds = _resourceGroups.keys.toList(growable: false);
+  late final int _initialIndex = _kinds.indexOf(
+    _resourceGroups.containsKey(widget.initialKind)
+        ? widget.initialKind!
+        : _kinds.firstWhere(
+            (kind) => widget.initial.any((row) => row['kind'] == kind),
+            orElse: () => _kinds.first,
+          ),
+  );
+
   @override
   Widget build(BuildContext context) => SizedBox(
     height: MediaQuery.sizeOf(context).height * .75,
-    child: ListView(
-      children: [
-        const ListTile(title: Text('Werk auswählen')),
-        if (_rows.isEmpty)
-          const ListTile(title: Text('Keine Werke verfügbar.')),
-        for (final group in _resourceGroups.entries)
-          if (_rows.any((row) => row['kind'] == group.key)) ...[
-            ListTile(
-              dense: true,
-              title: Semantics(header: true, child: Text(group.value)),
+    child: DefaultTabController(
+      length: _kinds.length,
+      initialIndex: _initialIndex,
+      animationDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Semantics(
+              header: true,
+              child: Text(
+                'Werk auswählen',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
-            for (final row in _rows.where((row) => row['kind'] == group.key))
-              _workTile(row),
-          ],
-      ],
+          ),
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+            tabs: [for (final kind in _kinds) Tab(text: _resourceGroups[kind])],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [for (final kind in _kinds) _works(kind)],
+            ),
+          ),
+        ],
+      ),
     ),
   );
+
+  Widget _works(String kind) {
+    final rows = _rows.where((row) => row['kind'] == kind).toList();
+    return ListView.builder(
+      key: PageStorageKey('work-category-$kind'),
+      itemCount: rows.isEmpty ? 1 : rows.length,
+      itemBuilder: (_, index) => rows.isEmpty
+          ? const ListTile(title: Text('Keine Werke verfügbar.'))
+          : _workTile(rows[index]),
+    );
+  }
 
   Widget _workTile(Json row) {
     final available = widget.offlineIds?.contains(row['id']) ?? true;

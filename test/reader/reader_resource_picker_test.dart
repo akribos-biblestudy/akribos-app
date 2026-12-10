@@ -30,28 +30,31 @@ void main() {
         ),
       ),
     );
-    final list = tester.widget<ListView>(find.byType(ListView));
-    final tiles = (list.childrenDelegate as SliverChildListDelegate).children
-        .whereType<ListTile>();
+    final tabs = tester.widget<TabBar>(find.byType(TabBar));
+    expect(tabs.tabs.cast<Tab>().map((tab) => tab.text), [
+      'Bibeln',
+      'Kommentare',
+      'Lexika',
+      'Querverweise',
+    ]);
+    expect(find.text('Zweite Bibel'), findsOneWidget);
+    expect(find.text('Erste Bibel'), findsOneWidget);
     expect(
-      tiles.map((tile) {
-        final title = tile.title;
-        return title is Semantics
-            ? (title.child as Text).data
-            : (title as Text).data;
-      }),
-      [
-        'Werk auswählen',
-        'Bibeln',
-        'Zweite Bibel',
-        'Erste Bibel',
-        'Kommentare',
-        'Alter Kommentar',
-      ],
+      tester.getTopLeft(find.text('Zweite Bibel')).dy,
+      lessThan(tester.getTopLeft(find.text('Erste Bibel')).dy),
     );
+    expect(find.text('Alter Kommentar'), findsNothing);
+    await tester.tap(find.text('Kommentare'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alter Kommentar'), findsOneWidget);
+    expect(find.text('Erste Bibel'), findsNothing);
+
     refresh.complete([
       {'id': 'new', 'kind': 'lexicon', 'name': 'Aktuelles Lexikon'},
     ]);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Werke verfügbar.'), findsOneWidget);
+    await tester.tap(find.text('Lexika'));
     await tester.pumpAndSettle();
     expect(find.text('Aktuelles Lexikon'), findsOneWidget);
     expect(find.text('Alter Kommentar'), findsNothing);
