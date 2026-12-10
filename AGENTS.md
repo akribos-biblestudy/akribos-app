@@ -171,10 +171,14 @@ Offer whole-verse marking only; there is no word/partial-marking creation entry 
 Existing partial highlights retain rendering and source-bound deletion without data migration.
 In monochrome E-Ink flow text, the next verse starts on a new line after the visible
 end-of-run highlight label. Color E-Ink draws stronger, opaque colored underlines
-with no trailing labels. All modes show saved highlight names on a separate line
-above selected verses. These display spans must leave stored word indices intact.
-Keep arbitrary highlight/list catalogues in separate choice pages; system Back returns to
-the overview. Preserve the remaining action codes and ordinary Strong-word lookups. Large
+with no trailing labels. E-Ink underlines and the temporary selection use gently
+curved paint paths tied to the shaped glyph bounds. A selection opens the color
+palette centered above or below the most recently selected verse in its pane. The
+palette displays saved colors and names, applies whole-verse styles to the selected
+verses and stays open after a successful change. It tracks the verse within the
+viewport without affecting paragraph layout or word indices. The right-hand selection
+toolbar retains collections, notes, sharing and clearing the selection. The separate
+verse menu retains the source-bound actions. Preserve ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
 The floating Notes destination opens /notes?kind=note after flushing guards, with passage set
 to the visible Reader chapter by default. The library's Aktuelles Kapitel switch can disable
@@ -305,3 +309,7 @@ Die App blendet ihre Systemleisten ab dem Start aus. Die Lesemenüs reagieren
 auf vertikale Nutzergesten im Bibeltext und auf einen Tipp auf die Stellenleiste.
 Beim animierten Wechsel bleibt der Scrollcontroller des Readers eingebunden.
 E-Ink und reduzierte Bewegung schalten die Übergangsanimation ab.
+
+In reader bottom sheets, a downward gesture at the top scroll boundary drives the same
+route animation as the native sheet handle. Keep the content at its scroll boundary
+while the complete sheet moves. A short drag settles the route back in place.

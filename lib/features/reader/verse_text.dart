@@ -315,7 +315,7 @@ class VerseTextState extends State<VerseText> {
   final _recognizers = <TapGestureRecognizer>[];
   final _noteTextPainter = TextPainter();
   final _textKey = GlobalKey();
-  final _starts = <int>[];
+  final _starts = <int>[], _ends = <int>[];
   List<VersePassage> _passages = [];
   List<Object?>? _presentationInputs;
   Widget? _presentation;
@@ -337,6 +337,24 @@ class VerseTextState extends State<VerseText> {
       boxHeightStyle: BoxHeightStyle.max,
     );
     return boxes == null || boxes.isEmpty ? 0 : boxes.first.top;
+  }
+
+  Rect? passageBounds(int index) {
+    final render = paragraph;
+    if (render == null ||
+        !render.hasSize ||
+        index < 0 ||
+        index >= _ends.length) {
+      return null;
+    }
+    final boxes = render.getBoxesForSelection(
+      TextSelection(baseOffset: _starts[index], extentOffset: _ends[index]),
+      boxHeightStyle: BoxHeightStyle.max,
+    );
+    if (boxes.isEmpty) return null;
+    return boxes
+        .map((box) => box.toRect())
+        .reduce((a, b) => a.expandToInclude(b));
   }
 
   int passageAt(Offset local) {
@@ -434,7 +452,7 @@ class VerseTextState extends State<VerseText> {
           range['start'],
           range['end'],
           range['color'],
-          if (widget.showHighlightLabels || passage.selected) range['name'],
+          if (widget.showHighlightLabels) range['name'],
           if (widget.showHighlightLabels) range['label'],
         ],
       ],
@@ -445,8 +463,10 @@ class VerseTextState extends State<VerseText> {
     _presentationInputs = inputs;
     _clearRecognizers();
     _starts.clear();
+    _ends.clear();
     final spans = <InlineSpan>[];
     final marks = <VerseMarkerRange>[];
+    final selections = <VerseMarkerRange>[];
     final notes = <VerseNoteRange>[];
     final noteStyle = inheritedStyle.copyWith(
       fontFamily: 'AkribosText',
@@ -465,35 +485,11 @@ class VerseTextState extends State<VerseText> {
       passageIndex++
     ) {
       final passage = _passages[passageIndex];
-      final selectedNames = passage.selected
-          ? passage.highlights
-                .map((item) => asString(item['name']).trim())
-                .where((name) => name.isNotEmpty)
-                .toSet()
-          : const <String>{};
       if (spans.isNotEmpty) {
-        spans.add(
-          TextSpan(
-            text: previousHasLabel || selectedNames.isNotEmpty ? '\n' : ' ',
-          ),
-        );
+        spans.add(TextSpan(text: previousHasLabel ? '\n' : ' '));
         offset++;
       }
       _starts.add(offset);
-      if (selectedNames.isNotEmpty) {
-        final label = '${selectedNames.join(', ')}\n';
-        spans.add(
-          TextSpan(
-            text: label,
-            style: TextStyle(
-              fontSize: widget.fontSize * .72,
-              fontWeight: FontWeight.w700,
-              color: colors.primary,
-            ),
-          ),
-        );
-        offset += label.length;
-      }
       if (passage.number != null) {
         // Keep the number with the first word without creating a separate
         // widget: glyph offsets and Strong-word positions stay in one paragraph.
@@ -516,7 +512,6 @@ class VerseTextState extends State<VerseText> {
               fontWeight: FontWeight.w700,
               color: colors.primary,
               fontFamily: theme.textTheme.labelSmall?.fontFamily,
-              decoration: passage.selected ? TextDecoration.underline : null,
             ),
           ),
         );
@@ -598,18 +593,22 @@ class VerseTextState extends State<VerseText> {
                   : null,
               backgroundColor: searchHit ? colors.tertiaryContainer : null,
               decoration:
-                  passage.selected ||
-                      (run.word != null &&
-                          widget.studiedStrong != null &&
-                          strongNumbers(run.word!)
-                              .contains(widget.studiedStrong))
+                  run.word != null &&
+                      widget.studiedStrong != null &&
+                      strongNumbers(run.word!).contains(widget.studiedStrong)
                   ? TextDecoration.underline
                   : null,
             ),
           ),
         );
       }
+      _ends.add(offset);
       // A selection spans all intervening spaces, punctuation and note markers.
+      if (passage.selected) {
+        selections.add(
+          VerseMarkerRange(_starts[passageIndex], offset, colors.primary),
+        );
+      }
       // Partial highlights retain the exact stored display-word boundaries.
       for (final range in passage.highlights) {
         final indices = [
@@ -628,7 +627,7 @@ class VerseTextState extends State<VerseText> {
         marks.add(VerseMarkerRange(runOffsets[indices.first], end, color));
       }
       previousHasLabel = false;
-      if (widget.showHighlightLabels && selectedNames.isEmpty) {
+      if (widget.showHighlightLabels) {
         final labels = passage.highlights
             .where((item) => item['label'] != false)
             .map((item) => asString(item['name'], 'Markierung'))
@@ -683,6 +682,7 @@ class VerseTextState extends State<VerseText> {
         painter: VerseMarkerPainter(
           paragraph: () => paragraph,
           ranges: marks,
+          selections: selections,
           highContrast: highContrast,
           colorEInk: colorEInk,
           inkColor: colors.onSurface,
@@ -833,6 +833,7 @@ class VerseMarkerPainter extends CustomPainter {
   VerseMarkerPainter({
     required this.paragraph,
     required this.ranges,
+    this.selections = const [],
     required this.highContrast,
     required this.inkColor,
     this.colorEInk = false,
@@ -840,7 +841,7 @@ class VerseMarkerPainter extends CustomPainter {
   });
   final Color inkColor;
   final RenderParagraph? Function() paragraph;
-  final List<VerseMarkerRange> ranges;
+  final List<VerseMarkerRange> ranges, selections;
   final bool highContrast, colorEInk;
   final double devicePixelRatio;
 
@@ -888,12 +889,61 @@ class VerseMarkerPainter extends CustomPainter {
         .toColor();
   }
 
+  void _drawUnderline(
+    Canvas canvas,
+    Rect rect,
+    Paint paint, {
+    required double thickness,
+    double lift = 0,
+  }) {
+    final left = rect.left, right = rect.right, width = rect.width;
+    final baseline = rect.bottom - lift;
+    final bend = (width * .023).clamp(.24, 1.6);
+    // Two shallow, unequal bends and tapered ends mimic one pen stroke. The
+    // filled path keeps a solid center even on low-resolution E-Ink panels.
+    final path = Path()
+      ..moveTo(left, baseline - thickness * .92)
+      ..cubicTo(
+        left + width * .18,
+        baseline - thickness - bend,
+        left + width * .39,
+        baseline - thickness + bend * .62,
+        left + width * .63,
+        baseline - thickness,
+      )
+      ..quadraticBezierTo(
+        left + width * .85,
+        baseline - thickness - bend,
+        right,
+        baseline - thickness * .80 - bend * .55,
+      )
+      ..cubicTo(
+        left + width * .95,
+        baseline - thickness * .23 - bend,
+        left + width * .75,
+        baseline - bend * .21,
+        left + width * .63,
+        baseline + bend * .12,
+      )
+      ..cubicTo(
+        left + width * .40,
+        baseline + bend * .62,
+        left + width * .23,
+        baseline - bend * .67,
+        left,
+        baseline - thickness * .29,
+      )
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final underline = highContrast || colorEInk;
-    final thickness = ((colorEInk ? 3 : 2) * devicePixelRatio).ceilToDouble();
+    final thickness =
+        ((colorEInk ? 3 : 2) * devicePixelRatio).ceil() / devicePixelRatio;
     for (final range in ranges) {
-      final paint = Paint()..isAntiAlias = !underline;
+      final paint = Paint();
       paint.color = colorEInk
           ? _underlineColor(range.color)
           : highContrast
@@ -901,18 +951,7 @@ class VerseMarkerPainter extends CustomPainter {
           : range.color.withValues(alpha: .38);
       for (final rect in rectangles(range)) {
         if (underline) {
-          // Fractional antialiased strokes can contain no fully opaque pixels.
-          // E-Ink threshold/dither modes need a solid band on the first frame.
-          final bottom = (rect.bottom * devicePixelRatio).floorToDouble();
-          canvas.drawRect(
-            Rect.fromLTRB(
-              (rect.left * devicePixelRatio).floor() / devicePixelRatio,
-              (bottom - thickness) / devicePixelRatio,
-              (rect.right * devicePixelRatio).ceil() / devicePixelRatio,
-              bottom / devicePixelRatio,
-            ),
-            paint,
-          );
+          _drawUnderline(canvas, rect, paint, thickness: thickness);
           continue;
         }
         final top = rect.top + rect.height * .14,
@@ -939,6 +978,19 @@ class VerseMarkerPainter extends CustomPainter {
           )
           ..close();
         canvas.drawPath(path, paint);
+      }
+    }
+    for (final selection in selections) {
+      final paint = Paint()..color = selection.color;
+      for (final rect in rectangles(selection)) {
+        // Leave the saved color legible under the temporary selection.
+        _drawUnderline(
+          canvas,
+          rect,
+          paint,
+          thickness: 1.8,
+          lift: underline ? -2.6 : 0,
+        );
       }
     }
   }

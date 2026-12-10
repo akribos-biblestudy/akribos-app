@@ -55,7 +55,9 @@ Symbole und lokal gebündelten Schriften.
 
 Wortklicks öffnen ausschließlich Lexikoninhalte als fast bildschirmhohen Dialog von unten.
 Der Griff, die Schließen-Schaltfläche, die System-Zurück-Geste und ein Zug nach
-unten am oberen Rand des Inhalts führen zurück zum unveränderten Bibeltext. Der Dialog nutzt lesende API-Aufrufe statt einen neuen
+unten am oberen Rand des Inhalts führen zurück zum unveränderten Bibeltext. Auch ein
+Zug mitten im Inhalt zieht ab der obersten Scrollposition das ganze Popup mit.
+Der Dialog nutzt lesende API-Aufrufe statt einen neuen
 Ressourcentab anzulegen. Andere Werke behalten die normale Tabnavigation; ein bewusst
 geöffnetes Lexikon kann ebenfalls als dauerhafter Ressourcentab bestehen bleiben.
 
@@ -64,10 +66,12 @@ C `#60836d`, D `#776b91`, E `#9a6572`. Buchstaben ergänzen die Farben. Die Noti
 keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 
 Langes Drücken wählt einen Vers; weitere Berührungen fügen Verse hinzu oder entfernen sie aus
-der Auswahl. Die unterstrichene Auswahl erhält eine vertikale Symbolleiste für Markierung,
-Sammlung, Notiz und Teilen. Die Versnummer bietet im Versmenü zusätzlich einen zugänglichen
-Einstieg in die Auswahl. Notizen verknüpfen die tatsächlich gewählten Stellen einzeln;
-ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
+der Auswahl. Über oder unter dem zuletzt ausgewählten Vers öffnet sich die
+Markierungspalette. Sie zeigt die gespeicherte Farbe mit ihrem Namen und übernimmt eine
+neue Farbe direkt für die Auswahl. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
+Teilen und das Aufheben der Auswahl. Die Versnummer bietet im Versmenü zusätzlich einen
+zugänglichen Einstieg in die Auswahl. Notizen verknüpfen die gewählten Stellen einzeln.
+Ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
 
 ## Buch- und Kapitelauswahl
 
@@ -127,8 +131,9 @@ Akribos-Oberfläche stammen; tatsächliche Prüfstände stehen separat in VALIDA
 Der E-Ink-Modus bietet Schwarzweiß und Farb-E-Ink. Beide Varianten verwenden
 weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
 Farb-E-Ink ergänzt kontrastreiche Akzente, farbige Tabgruppen und kräftige
-farbige Unterstriche für Markierungen. Der Markierungsname steht bei Auswahl
-eines Verses in einer eigenen Zeile darüber. Die Geräteauswahl bleibt lokal.
+farbige Unterstriche für Markierungen. Die Striche sind leicht geschwungen und haben
+einen deckenden Kern. Bei Auswahl eines Verses steht der Markierungsname in der
+Palette am Vers. Die Geräteauswahl bleibt lokal.
 
 Die App startet im System-Vollbild. In der Leseansicht gleiten die App-Leisten
 beim Scrollen ein und aus. Die Stellenleiste bleibt dabei sichtbar und öffnet

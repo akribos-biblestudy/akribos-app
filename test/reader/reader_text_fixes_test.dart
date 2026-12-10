@@ -63,12 +63,15 @@ void main() {
                   as RenderRepaintBoundary)
               .toImage();
       final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      final row = (rect.bottom - 1).floor(), width = image.width;
+      final bottom = rect.bottom.floor(), width = image.width;
       final blackPixels = <int>[];
       for (var x = rect.left.ceil(); x < rect.right.floor(); x++) {
-        final at = (row * width + x) * 4;
-        if (pixels!.getUint8(at) < 100 && pixels.getUint8(at + 3) > 200) {
-          blackPixels.add(x);
+        for (var y = bottom - 4; y <= bottom; y++) {
+          final at = (y * width + x) * 4;
+          if (pixels!.getUint8(at) < 100 && pixels.getUint8(at + 3) > 200) {
+            blackPixels.add(x);
+            break;
+          }
         }
       }
       image.dispose();
@@ -115,25 +118,24 @@ void main() {
       final pixels = (await image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       ))!;
-      final x = rect.center.dx.floor();
       final bottom = rect.bottom.floor();
-      final result = [
-        for (var y = bottom - 3; y < bottom; y++)
-          pixels.getUint32((y * image.width + x) * 4),
-      ];
+      final rows = <int>[];
+      for (var x = rect.left.ceil() + 2; x < rect.right.floor() - 2; x++) {
+        for (var y = bottom + 1; y >= bottom - 5; y--) {
+          final pixel = pixels.getUint32((y * image.width + x) * 4);
+          final red = pixel >> 24, blue = (pixel >> 8) & 255;
+          if (red > 150 && blue < 60 && (pixel & 255) == 255) {
+            rows.add(y);
+            break;
+          }
+        }
+      }
       image.dispose();
-      return result;
+      return rows;
     });
     expect(marker.colorEInk, isTrue);
-    expect(
-      band,
-      everyElement(
-        predicate<int>((pixel) {
-          final red = pixel >> 24, blue = (pixel >> 8) & 255;
-          return red > 150 && blue < 60 && (pixel & 255) == 255;
-        }),
-      ),
-    );
+    expect(band, hasLength(greaterThan(rect.width * .87)));
+    expect(band!.toSet(), hasLength(greaterThan(1)));
   });
 
   testWidgets('a fresh reader starts with justified flow paragraphs', (
