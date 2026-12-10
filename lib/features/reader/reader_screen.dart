@@ -638,12 +638,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
             wholeStyles.every((styles) => styles.singleOrNull == firstStyle)
         ? firstStyle
         : null;
-    final count = _selectedVerses.length;
     final signedIn = _data['user'] != null;
     return ReaderVerseSelection(
-      reference: count == 1
-          ? referenceLabel(_selectedVerses.values.single.reference)
-          : '$count Verse',
+      reference: verseSelectionLabel(
+        _selectedVerses.values.map((verse) => verse.reference),
+      ),
       styles: asMaps(_data['highlightStyles']),
       marks: marks.values.toList(),
       activeStyleId: activeStyle,

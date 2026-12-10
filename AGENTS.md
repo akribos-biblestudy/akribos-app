@@ -179,11 +179,12 @@ neutral swatches, including catalogue grey, achromatic. Selected verses use shor
 dashes from the verse number to the end. A saved mark keeps its color while selected,
 and an unmarked verse uses neutral dashes.
 Existing word-range colors are painted on their segment of the same stroke.
-A selection replaces the app's bottom navigation with a two-row verse menu
-that reserves body space and stays usable after the verse leaves the viewport.
-Its first row identifies the selection and scrolls the marking styles in their
-configured order. The selected style's name appears next to its swatch, and
-tapping that swatch clears an existing whole-verse mark. The second row offers
+A selection replaces the app's bottom navigation with an inset verse menu that
+reserves body space and stays usable after the verse leaves the viewport. The heading
+lists all selected references and contains the close control. Below it the marking
+styles scroll in their configured order. The outer insets clear rounded display
+corners. The selected style's name appears next to its swatch. Tapping the swatch
+clears an existing whole-verse mark. The last row offers
 collections, notes and sharing. Clearing the selection or pressing Back restores
 navigation in the shell. The Reader owns selection, data and mutations; the shell
 only hosts its published menu. The separate verse menu retains source-bound

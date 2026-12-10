@@ -1,4 +1,5 @@
 import 'package:akribos_app/core/api_client.dart';
+import 'package:akribos_app/features/reader/books.dart';
 import 'package:akribos_app/features/reader/reader_highlight_palette.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
 import 'package:akribos_app/features/reader/reader_verse_action_bar.dart';
@@ -106,6 +107,20 @@ Future<void> selectVerse(
 }
 
 void main() {
+  test('the selection title merges adjacent blocks and preserves gaps and chapters', () {
+    const references = [
+      {'book': 43, 'chapter': 1, 'verse': 2},
+      {'book': 19, 'chapter': 21, 'verse': 12},
+      {'book': 19, 'chapter': 21, 'verse': 9},
+      {'book': 19, 'chapter': 22, 'verse': 3},
+      {'book': 19, 'chapter': 21, 'verse': 8, 'verseEnd': 9},
+    ];
+    expect(
+      verseSelectionLabel(references),
+      'Psalm 21,8–9 und 12\nPsalm 22,3\nJohannes 1,2',
+    );
+  });
+
   for (final flow in [false, true]) {
     testWidgets(
       'long press and tap toggle independent verses in ${flow ? 'flow' : 'versewise'}',
@@ -324,7 +339,7 @@ void main() {
       expect(navigation, findsNothing);
       expect(bar, findsOneWidget);
       expect(
-        find.descendant(of: bar, matching: find.text('Joh1,2')),
+        find.descendant(of: bar, matching: find.text('Johannes 1,2')),
         findsOneWidget,
       );
       expect(
@@ -339,6 +354,30 @@ void main() {
         find.descendant(of: bar, matching: find.text('Teilen')),
         findsOneWidget,
       );
+      await selectVerse(tester, 3);
+      final heading = find.descendant(
+        of: bar,
+        matching: find.text('Johannes 1,2–3'),
+      );
+      expect(heading, findsOneWidget);
+      final close = find.byTooltip('Auswahl aufheben');
+      final colors = find.byType(ReaderHighlightPalette);
+      expect(
+        tester.getTopLeft(close).dy,
+        lessThan(tester.getTopLeft(colors).dy),
+      );
+      expect(
+        tester.getTopLeft(heading).dy,
+        lessThan(tester.getTopLeft(colors).dy),
+      );
+      final surface = find
+          .descendant(of: bar, matching: find.byType(Material))
+          .first;
+      final card = tester.getRect(surface);
+      expect(844 - card.bottom, greaterThanOrEqualTo(24));
+      expect(card.left, greaterThanOrEqualTo(22));
+      expect(390 - card.right, greaterThanOrEqualTo(22));
+      await selectVerse(tester, 3);
       final bounds = tester.getRect(bar);
       expect(tester.getRect(viewport).bottom, lessThanOrEqualTo(bounds.top));
       await tester.dragFrom(

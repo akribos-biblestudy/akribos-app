@@ -16,7 +16,7 @@ class ReaderVerseActionBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        padding: const EdgeInsets.fromLTRB(22, 6, 22, 24),
         child: Align(
           alignment: Alignment.bottomCenter,
           heightFactor: 1,
@@ -39,34 +39,57 @@ class ReaderVerseActionBar extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(left: 10, right: 3),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 94),
-                            child: Text(
-                              selection.reference,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: tokens.accent,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(15, 5, 5, 1),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: 14,
+                                bottom: 10,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight:
+                                      MediaQuery.sizeOf(context).height * .2,
+                                ),
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      selection.reference,
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            color: tokens.accent,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: ReaderHighlightPalette(
-                            key: const ValueKey('reader-highlight-palette'),
-                            selection: selection,
+                          IconButton(
+                            tooltip: 'Auswahl aufheben',
+                            onPressed: selection.onDismiss,
+                            icon: const Icon(Icons.close, size: 20),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Auswahl aufheben',
-                          onPressed: selection.onDismiss,
-                          icon: const Icon(Icons.close, size: 20),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: tokens.line),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      child: ReaderHighlightPalette(
+                        key: const ValueKey('reader-highlight-palette'),
+                        selection: selection,
+                      ),
                     ),
                     Divider(height: 1, color: tokens.line),
                     Row(

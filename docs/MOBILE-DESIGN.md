@@ -68,8 +68,9 @@ keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 
 Langes Drücken wählt einen Vers. Weitere Berührungen fügen Verse hinzu oder
 entfernen sie aus der Auswahl. Das Versmenü nimmt den Platz der unteren Tabnavigation
-ein und bleibt beim Weiterlesen sichtbar. Oben stehen die Stelle und die waagerecht
-wischbaren Farben. Der aktive Markierungsname scrollt direkt neben seiner Farbe mit.
+ein und bleibt beim Weiterlesen sichtbar. Die Überschrift zeigt alle ausgewählten
+Bibelstellen und trägt rechts das X. Die Farben lassen sich in der nächsten Zeile
+waagerecht wischen. Außen bleibt Platz für die gerundeten Displayecken. Der aktive Markierungsname scrollt direkt neben seiner Farbe mit.
 Ein erneuter Tipp auf diese Farbe entfernt die Markierung. Darunter stehen
 Sammlungen, Notiz und Teilen. Das X und die System-Zurück-Geste heben die Auswahl
 auf und holen die Tabnavigation zurück. Die Versnummer bietet im Versmenü zusätzlich einen

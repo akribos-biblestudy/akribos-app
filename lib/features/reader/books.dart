@@ -1,3 +1,5 @@
+import '../../core/json.dart';
+
 // Canonical German names and chapter counts from Akribos src/lib/bible.
 class BibleBook {
   const BibleBook(this.id, this.name, this.abbreviation, this.chapters);
@@ -87,4 +89,50 @@ String referenceLabel(Map<String, dynamic> ref) {
   final verse = ref['verse'];
   final end = ref['verseEnd'];
   return '$short$chapter${verse == null ? '' : ',$verse'}${end == null ? '' : '-$end'}';
+}
+
+/// A human-readable title for a sequence of potentially disjoint verse blocks.
+/// Keep the compact action and URL references independent of this formatting.
+String verseSelectionLabel(Iterable<Json> references) {
+  final chapters = <(int, int), List<(int, int)>>{};
+  for (final reference in references) {
+    final book = asInt(reference['book']);
+    final chapter = asInt(reference['chapter']);
+    final start = asInt(reference['verse']);
+    final end = asInt(reference['verseEnd'], start);
+    chapters.putIfAbsent((book, chapter), () => []).add((
+      start,
+      end < start ? start : end,
+    ));
+  }
+  final ordered = chapters.entries.toList()
+    ..sort((a, b) {
+      final book = a.key.$1.compareTo(b.key.$1);
+      return book == 0 ? a.key.$2.compareTo(b.key.$2) : book;
+    });
+  return ordered
+      .map((entry) {
+        final (book, chapter) = entry.key;
+        final blocks = entry.value..sort((a, b) => a.$1.compareTo(b.$1));
+        final merged = <(int, int)>[];
+        for (final (start, end) in blocks) {
+          if (merged.isNotEmpty && start <= merged.last.$2 + 1) {
+            final (previousStart, previousEnd) = merged.last;
+            if (end > previousEnd) {
+              merged[merged.length - 1] = (previousStart, end);
+            }
+          } else {
+            merged.add((start, end));
+          }
+        }
+        final labels = [
+          for (final (start, end) in merged)
+            if (start == end) '$start' else '$start–$end',
+        ];
+        final verses = labels.length == 1
+            ? labels.single
+            : '${labels.take(labels.length - 1).join(', ')} und ${labels.last}';
+        return '${book == 19 ? 'Psalm' : bookName(book)} $chapter,$verses';
+      })
+      .join('\n');
 }
