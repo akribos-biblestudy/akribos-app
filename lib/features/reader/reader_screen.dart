@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/rendering.dart' show ScrollCacheExtent, ScrollDirection;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -2329,11 +2329,11 @@ class _ChapterPaneState extends State<_ChapterPane> {
   final _paragraphKeys = <String, GlobalKey<VerseTextState>>{};
   final _paragraphReferences = <String, List<Json>>{};
   List<Json> get _chapters => widget.cache.chapters;
-  bool _loading = false,
-      _aligning = false,
-      _userScroll = false,
-      _needsCapture = false;
+  bool? _loadingPrevious;
+  bool get _loading => _loadingPrevious != null;
+  bool _aligning = false, _userScroll = false, _needsCapture = false;
   String? _error, _anchorKey;
+  final _chapterLoadErrors = <bool, String>{};
   Timer? _timer;
   Json? _nextAlignment;
   Json? _requestedReference;
@@ -2375,7 +2375,8 @@ class _ChapterPaneState extends State<_ChapterPane> {
     if (resourceChanged) {
       _generation++;
       _aligning = false;
-      _loading = false;
+      _loadingPrevious = null;
+      _chapterLoadErrors.clear();
       _nextAlignment = null;
       _chapters.clear();
       if (widget.initial.isNotEmpty) _chapters.add(widget.initial);
@@ -2564,8 +2565,9 @@ class _ChapterPaneState extends State<_ChapterPane> {
     );
     if (reference.isEmpty) return;
     setState(() {
-      _loading = true;
+      _loadingPrevious = previous;
       _error = null;
+      _chapterLoadErrors.remove(previous);
     });
     try {
       final chapter = await _fetch(reference);
@@ -2590,27 +2592,53 @@ class _ChapterPaneState extends State<_ChapterPane> {
       });
       // The center sliver stays on the same verse when a chapter is prepended.
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = '$error';
-          _refreshEntries();
-        });
+      if (mounted && generation == _generation) {
+        setState(() => _chapterLoadErrors[previous] = '$error');
       }
     } finally {
       if (mounted && generation == _generation) {
-        setState(() => _loading = false);
+        setState(() => _loadingPrevious = null);
       }
     }
   }
 
+  void _preloadChapter(bool previous) {
+    if (!_aligning &&
+        widget.active &&
+        !_chapterLoadErrors.containsKey(previous)) {
+      unawaited(_load(previous));
+    }
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _userScroll = true;
+    } else if (notification is OverscrollNotification &&
+        notification.dragDetails != null &&
+        notification.overscroll != 0) {
+      _preloadChapter(notification.overscroll < 0);
+    }
+    return false;
+  }
+
   void _onScroll() {
     _schedulePaletteAnchor();
-    if (_scroll.hasClients) {
-      widget.cache.offset = _scroll.offset;
-      widget.cache.anchorKey = _anchorKey;
-    }
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    widget.cache.offset = position.pixels;
+    widget.cache.anchorKey = _anchorKey;
     if (!_userScroll || _aligning || !widget.active) return;
-    if (_scroll.position.extentAfter < 500) unawaited(_load(false));
+    if (position.userScrollDirection == ScrollDirection.forward &&
+        position.extentBefore < 500) {
+      _preloadChapter(true);
+    } else if (position.userScrollDirection == ScrollDirection.reverse &&
+        position.extentAfter < 500) {
+      _preloadChapter(false);
+    }
     _needsCapture = true;
     _timer ??= Timer(const Duration(milliseconds: 120), () {
       _timer = null;
@@ -2799,14 +2827,7 @@ class _ChapterPaneState extends State<_ChapterPane> {
     _references.clear();
     _paragraphReferences.clear();
     final entries = <_ReaderEntry>[
-      _ReaderEntry(
-        'previous',
-        () => TextButton.icon(
-          onPressed: _loading ? null : () => _load(true),
-          icon: const Icon(Icons.expand_less),
-          label: const Text('Vorheriges Kapitel'),
-        ),
-      ),
+      _ReaderEntry('previous', () => _chapterBoundary(previous: true)),
     ];
     for (final chapter in _chapters) {
       final chapterReference = asMap(chapter['reference']);
@@ -2949,32 +2970,37 @@ class _ChapterPaneState extends State<_ChapterPane> {
         );
       }
     }
-    entries.add(
-      _ReaderEntry(
-        'next',
-        () => Column(
-          children: [
-            if (_error != null)
-              Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: CircularProgressIndicator(),
-              ),
-            TextButton.icon(
-              onPressed: _loading ? null : () => _load(false),
-              icon: const Icon(Icons.expand_more),
-              label: const Text('Nächstes Kapitel'),
-            ),
-          ],
-        ),
-      ),
-    );
+    entries.add(_ReaderEntry('next', () => _chapterBoundary(previous: false)));
     _entries = entries;
     _paragraphKeys.removeWhere(
       (id, _) => !_paragraphReferences.containsKey(id),
     );
     _anchorKey ??= _targetKey(widget.reference) ?? entries.first.id;
+  }
+
+  Widget _chapterBoundary({required bool previous}) {
+    final edge = previous ? _chapters.first : _chapters.last;
+    final target = asMap(
+      asMap(edge['navigation'])[previous ? 'previous' : 'next'],
+    );
+    final error = _chapterLoadErrors[previous] ?? (previous ? null : _error);
+    return Column(
+      children: [
+        if (error != null)
+          Padding(padding: const EdgeInsets.all(12), child: Text(error)),
+        if (_loadingPrevious == previous)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: CircularProgressIndicator(),
+          ),
+        if (target.isNotEmpty)
+          TextButton.icon(
+            onPressed: _loading ? null : () => _load(previous),
+            icon: Icon(previous ? Icons.expand_less : Icons.expand_more),
+            label: Text(previous ? 'Vorheriges Kapitel' : 'Nächstes Kapitel'),
+          ),
+      ],
+    );
   }
 
   Future<bool> _openCommentaryLink(String url) async {
@@ -3172,7 +3198,9 @@ class _ChapterPaneState extends State<_ChapterPane> {
     final inputs = (
       _entries,
       _anchorKey,
-      _loading,
+      _loadingPrevious,
+      _chapterLoadErrors[true],
+      _chapterLoadErrors[false],
       _error,
       widget.fontScale,
       widget.versePerLine,
@@ -3211,11 +3239,8 @@ class _ChapterPaneState extends State<_ChapterPane> {
             onFocusChanged: (value) {
               if (widget.active) widget.onReadingFocusChanged(value);
             },
-            child: NotificationListener<ScrollStartNotification>(
-              onNotification: (notification) {
-                if (notification.dragDetails != null) _userScroll = true;
-                return false;
-              },
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScrollNotification,
               child: Scrollbar(
                 controller: _scroll,
                 child: CustomScrollView(

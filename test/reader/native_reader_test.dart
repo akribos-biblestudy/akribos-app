@@ -522,6 +522,51 @@ void main() {
     },
   );
 
+  testWidgets('scrolling up at the boundary prepends the previous chapter', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fixture = readerFixture()..['versePerLine'] = true;
+    final initial = asMap(asMaps(fixture['columns']).single['initialChapter']);
+    final previous = {...initial};
+    initial['fullTitle'] = 'Johannes 2';
+    initial['navigation'] = {
+      'previous': {'book': 43, 'chapter': 1},
+    };
+    const previousPath = '/api/reader/43/1?resource=BIBLE0';
+    final api = ReaderApi(fixture)..getResponses[previousPath] = previous;
+    addTearDown(api.dispose);
+    await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh2')));
+    await tester.pumpAndSettle();
+    final viewport = find.byType(CustomScrollView);
+    final scroll = tester.widget<CustomScrollView>(viewport).controller!;
+    expect(api.reads, isNot(contains(previousPath)));
+
+    await tester.drag(viewport, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(api.reads, isNot(contains(previousPath)));
+
+    // Start at the clamped edge so a pull must be recognized even if the
+    // scroll position itself does not move before the network response.
+    scroll.jumpTo(scroll.position.minScrollExtent);
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(find.text('Johannes 2')).dy;
+    final gesture = await tester.startGesture(tester.getCenter(viewport));
+    await gesture.moveBy(const Offset(0, 25));
+    await gesture.moveBy(const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(api.reads.where((path) => path == previousPath), hasLength(1));
+    expect(tester.getTopLeft(find.text('Johannes 2')).dy, closeTo(before, 1));
+    expect(scroll.position.extentBefore, greaterThan(500));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'passage picker uses the visible chapter before position reporting settles',
     (tester) async {
