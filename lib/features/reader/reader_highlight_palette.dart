@@ -1,106 +1,32 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../core/json.dart';
-import '../../theme/akribos_theme.dart';
+import 'reader_verse_selection.dart';
 import 'verse_text.dart';
 
-/// Floats inside the reading viewport and leaves the rest of the text tappable.
-class ReaderHighlightPaletteLayout extends SingleChildLayoutDelegate {
-  const ReaderHighlightPaletteLayout(this.verse);
-  final Rect verse;
-
-  static const _gap = 8.0;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final gutter = math.min(40.0, constraints.maxWidth * .085);
-    final width = math.min(420.0, constraints.maxWidth - 2 * gutter);
-    final above = verse.top - 2 * _gap;
-    final below = constraints.maxHeight - verse.bottom - 2 * _gap;
-    // A very tall verse can fill the viewport. Keep the palette available at
-    // the bottom in that case, with no change to the text's layout.
-    final height = math.max(above, below);
-    return BoxConstraints.tightFor(width: width).copyWith(
-      maxHeight: height >= 120
-          ? height
-          : math.max(0, constraints.maxHeight - 2 * _gap),
-    );
-  }
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final above = verse.top - _gap - childSize.height;
-    final below = verse.bottom + _gap;
-    final maxTop = math.max(_gap, size.height - _gap - childSize.height);
-    return Offset(
-      (size.width - childSize.width) / 2,
-      above >= _gap ? above : below.clamp(_gap, maxTop),
-    );
-  }
-
-  @override
-  bool shouldRelayout(ReaderHighlightPaletteLayout oldDelegate) =>
-      oldDelegate.verse != verse;
-}
-
 class ReaderHighlightPalette extends StatelessWidget {
-  const ReaderHighlightPalette({
-    super.key,
-    required this.reference,
-    required this.selectionCount,
-    required this.styles,
-    required this.marks,
-    required this.activeStyleId,
-    required this.onChoose,
-    this.onLogin,
-  });
+  const ReaderHighlightPalette({super.key, required this.selection});
 
-  final String reference;
-  final int selectionCount;
-  final List<Json> styles, marks;
-  final String? activeStyleId;
-  final ValueChanged<String>? onChoose;
-  final VoidCallback? onLogin;
+  final ReaderVerseSelection selection;
+  String? get activeStyleId => selection.activeStyleId;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final eInk = AkribosThemeTokens.of(context).eInk;
-    return Material(
-      elevation: eInk ? 0 : 7,
-      color: colors.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: eInk ? Colors.black : colors.outline,
-          width: eInk ? 2 : 1,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Semantics(
-        label: 'Markierung $reference',
-        explicitChildNodes: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: onLogin != null
-              ? TextButton(
-                  onPressed: onLogin,
-                  child: const Text('Anmelden zum Markieren', maxLines: 1),
-                )
-              : _colorRow(context),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => selection.signedIn
+      ? _colorRow(context)
+      : TextButton(
+          onPressed: selection.onLogin,
+          child: const Text(
+            'Anmelden zum Markieren',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
 
   Widget _colorRow(BuildContext context) {
-    final active = styles
+    final active = selection.styles
         .where((style) => style['id'] == activeStyleId)
         .firstOrNull;
-    final labels = (active == null ? marks : [active]).map((mark) {
+    final labels = (active == null ? selection.marks : [active]).map((mark) {
       final name = asString(mark['name'], 'Markierung');
       return mark['resourceId'] == null ? name : '$name (Teilbereich)';
     }).toSet();
@@ -125,24 +51,19 @@ class ReaderHighlightPalette extends StatelessWidget {
       primary: false,
       child: Row(
         children: [
-          if (selectionCount > 1)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text('$selectionCount Verse'),
-            ),
-          if (styles.isEmpty)
+          if (selection.styles.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text('Keine Markierungsfarben vorhanden.'),
             ),
-          for (final style in styles) ...[
+          for (final style in selection.styles) ...[
             Semantics(
               selected: style['id'] == activeStyleId,
               child: IconButton(
                 tooltip: asString(style['name'], 'Markieren'),
-                onPressed: onChoose == null
+                onPressed: selection.onChoose == null
                     ? null
-                    : () => onChoose!(asString(style['id'])),
+                    : () => selection.onChoose!(asString(style['id'])),
                 icon: _swatch(
                   context,
                   style,

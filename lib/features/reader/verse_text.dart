@@ -316,7 +316,7 @@ class VerseTextState extends State<VerseText> {
   final _recognizers = <TapGestureRecognizer>[];
   final _noteTextPainter = TextPainter();
   final _textKey = GlobalKey();
-  final _starts = <int>[], _ends = <int>[];
+  final _starts = <int>[];
   List<VersePassage> _passages = [];
   List<Object?>? _presentationInputs;
   Widget? _presentation;
@@ -338,24 +338,6 @@ class VerseTextState extends State<VerseText> {
       boxHeightStyle: BoxHeightStyle.max,
     );
     return boxes == null || boxes.isEmpty ? 0 : boxes.first.top;
-  }
-
-  Rect? passageBounds(int index) {
-    final render = paragraph;
-    if (render == null ||
-        !render.hasSize ||
-        index < 0 ||
-        index >= _ends.length) {
-      return null;
-    }
-    final boxes = render.getBoxesForSelection(
-      TextSelection(baseOffset: _starts[index], extentOffset: _ends[index]),
-      boxHeightStyle: BoxHeightStyle.max,
-    );
-    if (boxes.isEmpty) return null;
-    return boxes
-        .map((box) => box.toRect())
-        .reduce((a, b) => a.expandToInclude(b));
   }
 
   int passageAt(Offset local) {
@@ -465,7 +447,6 @@ class VerseTextState extends State<VerseText> {
     _presentationInputs = inputs;
     _clearRecognizers();
     _starts.clear();
-    _ends.clear();
     final spans = <InlineSpan>[];
     final marks = <VerseMarkerRange>[];
     final selections = <VerseMarkerRange, List<VerseMarkerRange>>{};
@@ -612,7 +593,6 @@ class VerseTextState extends State<VerseText> {
           ),
         );
       }
-      _ends.add(offset);
       final firstMark = marks.length;
       // Partial highlights retain the exact stored display-word boundaries.
       for (final range in passage.highlights) {

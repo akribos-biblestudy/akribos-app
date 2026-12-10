@@ -179,15 +179,15 @@ neutral swatches, including catalogue grey, achromatic. Selected verses use shor
 dashes from the verse number to the end. A saved mark keeps its color while selected,
 and an unmarked verse uses neutral dashes.
 Existing word-range colors are painted on their segment of the same stroke.
-A selection opens the color
-palette centered above or below the most recently selected verse in its pane. A
-single horizontal strip keeps the configured color order. The selected style's name
-appears immediately after its swatch and scrolls with the colors. Tapping the active
-whole-verse style clears it. The palette applies whole-verse styles to the selected
-verses and stays open after a successful change. It tracks the verse within the
-viewport without affecting paragraph layout or word indices. The right-hand selection
-toolbar retains collections, notes, sharing and clearing the selection. The separate
-verse menu retains the source-bound actions. Preserve ordinary Strong-word lookups. Large
+A selection replaces the app's bottom navigation with a two-row verse menu
+that reserves body space and stays usable after the verse leaves the viewport.
+Its first row identifies the selection and scrolls the marking styles in their
+configured order. The selected style's name appears next to its swatch, and
+tapping that swatch clears an existing whole-verse mark. The second row offers
+collections, notes and sharing. Clearing the selection or pressing Back restores
+navigation in the shell. The Reader owns selection, data and mutations; the shell
+only hosts its published menu. The separate verse menu retains source-bound
+actions. Preserve ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
 The floating Notes destination opens /notes?kind=note after flushing guards, with passage set
 to the visible Reader chapter by default. The library's Aktuelles Kapitel switch can disable

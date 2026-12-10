@@ -66,12 +66,13 @@ A–E nutzen die Web-Gruppenfarben aus `ReaderTabToolbar.svelte`: A `#b9683f`, B
 C `#60836d`, D `#776b91`, E `#9a6572`. Buchstaben ergänzen die Farben. Die Notizliste zeigt
 keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 
-Langes Drücken wählt einen Vers; weitere Berührungen fügen Verse hinzu oder entfernen sie aus
-der Auswahl. Über oder unter dem zuletzt ausgewählten Vers öffnet sich die
-Markierungspalette als waagerecht wischbare Zeile. Die Farben behalten ihre Reihenfolge.
-Der Name der aktiven Markierung steht direkt nach ihrer Farbe und scrollt mit.
-Ein erneuter Tipp auf die aktive Farbe entfernt die Markierung. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
-Teilen und das Aufheben der Auswahl. Die Versnummer bietet im Versmenü zusätzlich einen
+Langes Drücken wählt einen Vers. Weitere Berührungen fügen Verse hinzu oder
+entfernen sie aus der Auswahl. Das Versmenü nimmt den Platz der unteren Tabnavigation
+ein und bleibt beim Weiterlesen sichtbar. Oben stehen die Stelle und die waagerecht
+wischbaren Farben. Der aktive Markierungsname scrollt direkt neben seiner Farbe mit.
+Ein erneuter Tipp auf diese Farbe entfernt die Markierung. Darunter stehen
+Sammlungen, Notiz und Teilen. Das X und die System-Zurück-Geste heben die Auswahl
+auf und holen die Tabnavigation zurück. Die Versnummer bietet im Versmenü zusätzlich einen
 zugänglichen Einstieg in die Auswahl. Notizen verknüpfen die gewählten Stellen einzeln.
 Ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
 

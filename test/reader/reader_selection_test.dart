@@ -1,9 +1,13 @@
 import 'package:akribos_app/core/api_client.dart';
 import 'package:akribos_app/features/reader/reader_highlight_palette.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
+import 'package:akribos_app/features/reader/reader_verse_action_bar.dart';
 import 'package:akribos_app/features/reader/verse_text.dart';
+import 'package:akribos_app/main.dart';
+import 'package:akribos_app/widgets/floating_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'native_reader_test.dart' show ReaderApi, app, readerFixture;
 
@@ -12,6 +16,9 @@ class SelectionApi extends ReaderApi {
   final int? failAt;
   int writes = 0;
   static const documentId = '11111111-1111-4111-8111-111111111111';
+
+  @override
+  Future<Json> loadBootstrap() async => bootstrap;
 
   @override
   Future<Json> page(String path) async {
@@ -89,23 +96,7 @@ Future<void> selectVerse(
       )
       .first
       .toRect();
-  var point = paragraph.localToGlobal(number.center);
-  final palette = find.byType(ReaderHighlightPalette);
-  if (flow && palette.evaluate().isNotEmpty) {
-    final overlay = tester.getRect(palette);
-    final end = text.indexOf('${verse + 1}\u00a0', start + 1);
-    // Flow verses can start on the same line as the preceding verse. Use an
-    // exposed glyph when the palette happens to cover the verse number.
-    for (var index = start; overlay.contains(point) && index < end; index++) {
-      final glyphs = paragraph.getBoxesForSelection(
-        TextSelection(baseOffset: index, extentOffset: index + 1),
-      );
-      if (glyphs.isNotEmpty) {
-        point = paragraph.localToGlobal(glyphs.first.toRect().center);
-      }
-    }
-    expect(overlay.contains(point), isFalse);
-  }
+  final point = paragraph.localToGlobal(number.center);
   if (longPress) {
     await tester.longPressAt(point);
   } else {
@@ -246,7 +237,7 @@ void main() {
     expect(displayedText(), isNot(contains('Verheißung')));
   });
 
-  testWidgets('the centered palette sets, changes and clears a verse mark', (
+  testWidgets('the fixed palette sets, changes and clears a verse mark', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -269,9 +260,9 @@ void main() {
     final before = tester.getRect(verse);
     await selectVerse(tester, 2, longPress: true);
     final palette = find.byType(ReaderHighlightPalette);
-    final window = tester.getRect(palette);
-    expect(window.center.dx, closeTo(before.center.dx, 1));
-    expect(window.bottom <= before.top || window.top >= before.bottom, isTrue);
+    final bar = find.byType(ReaderVerseActionBar);
+    final location = tester.getRect(bar);
+    expect(location.top, greaterThan(tester.getRect(verse).bottom));
     expect(tester.getRect(verse), before);
     expect(find.byTooltip('Versmarkierung entfernen'), findsNothing);
     expect(api.actions, isEmpty);
@@ -280,10 +271,8 @@ void main() {
     );
     scroll.controller!.jumpTo(350);
     await tester.pumpAndSettle();
-    expect(palette, findsNothing);
-    scroll.controller!.jumpTo(0);
-    await tester.pumpAndSettle();
     expect(palette, findsOneWidget);
+    expect(tester.getRect(bar), location);
 
     await tester.tap(find.byTooltip('Gebet'));
     await tester.pumpAndSettle();
@@ -313,6 +302,77 @@ void main() {
       'Joh1,2',
     ]);
   });
+
+  testWidgets(
+    'the verse bar replaces tabs and stays usable after scrolling offscreen',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final api = SelectionApi(readerFixture());
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      final navigation = find.byType(FloatingNavigationBar);
+      expect(navigation, findsOneWidget);
+
+      await selectVerse(tester, 2, longPress: true);
+      final bar = find.byType(ReaderVerseActionBar);
+      final viewport = find.byType(CustomScrollView).hitTestable().first;
+      expect(navigation, findsNothing);
+      expect(bar, findsOneWidget);
+      expect(
+        find.descendant(of: bar, matching: find.text('Joh1,2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Sammlungen')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Notiz')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Teilen')),
+        findsOneWidget,
+      );
+      final bounds = tester.getRect(bar);
+      expect(tester.getRect(viewport).bottom, lessThanOrEqualTo(bounds.top));
+      await tester.dragFrom(
+        tester.getBottomLeft(viewport) + const Offset(150, -30),
+        const Offset(0, -690),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find
+            .byWidgetPredicate((w) => w is VerseText && w.verseNumber == '2')
+            .hitTestable(),
+        findsNothing,
+      );
+      expect(tester.getRect(bar), bounds);
+      expect(navigation, findsNothing);
+      await tester.tap(find.byTooltip('Verheißung'));
+      await tester.pumpAndSettle();
+      expect(api.actions.single['action'], 'setHighlight');
+      expect(asMap(api.actions.single['fields'])['reference'], 'Joh1,2');
+      expect(
+        tester
+            .widget<ReaderHighlightPalette>(find.byType(ReaderHighlightPalette))
+            .activeStyleId,
+        'yellow',
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+      expect(navigation, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('the wider strip preserves its order and position when marking', (
     tester,
@@ -349,7 +409,10 @@ void main() {
       Axis.horizontal,
     );
     expect(tester.getSize(palette).height, lessThan(60));
-    expect(tester.getSize(palette).width, greaterThan(290));
+    expect(
+      tester.getSize(find.byType(ReaderVerseActionBar)).width,
+      greaterThan(290),
+    );
     final initialCaption = find.text('Verheißung');
     expect(
       tester.getCenter(first).dx,

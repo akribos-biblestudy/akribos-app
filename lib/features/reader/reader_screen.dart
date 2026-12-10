@@ -17,7 +17,8 @@ import 'reader_dialogs.dart';
 import 'reader_controller.dart';
 import 'reader_lexicon_sheet.dart';
 import 'reader_group_badge.dart';
-import 'reader_highlight_palette.dart';
+import 'reader_verse_action_bar.dart';
+import 'reader_verse_selection.dart';
 import 'reader_tab_card.dart';
 import 'reader_verse_menu.dart';
 import 'reader_state.dart';
@@ -304,6 +305,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       _bindController();
     }
     if (oldWidget.active != widget.active) {
+      if (!widget.active) {
+        _selectedVerses.clear();
+        _selectionTab = null;
+      }
       _scope?.setNavigationGuard(this, widget.active ? _flush : null);
     }
   }
@@ -589,49 +594,78 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     return verses;
   }
 
-  Widget _selectionToolbar(Json tab) {
+  ReaderVerseSelection? _selectionFor(Json tab) {
+    final tabKey = '${tab['id']}:${tab['resourceId']}';
+    if (!widget.active || _selectionTab != tabKey || _selectedVerses.isEmpty) {
+      return null;
+    }
+    (Object?, Object?) chapterKey(Json reference) =>
+        (reference['book'], reference['chapter']);
+    final initial = asMap(_columnsByTab[tabKey]?['initialChapter']);
+    final chapters = {
+      for (final chapter in _chapterCaches[tabKey]?.chapters ?? const <Json>[])
+        chapterKey(asMap(chapter['reference'])): chapter,
+      if (initial.isNotEmpty) chapterKey(asMap(initial['reference'])): initial,
+    };
+    final marks = <(Object?, Object?, Object?, bool), Json>{};
+    final wholeStyles = <Set<String>>[];
+    for (final verse in _selectedVerses.values) {
+      final reference = verse.reference;
+      final chapter = chapters[chapterKey(reference)] ?? verse.chapter;
+      final start = asInt(reference['verse']);
+      final end = asInt(reference['verseEnd'], start);
+      final styles = <String>{};
+      wholeStyles.add(styles);
+      for (final mark in asMaps(chapter['highlights'])) {
+        final source = mark['resourceId'];
+        final first = asInt(mark['verse']);
+        final last = asInt(mark['endVerse'], first);
+        if (last < start ||
+            first > (source == null ? end : start) ||
+            (source != null && source != tab['resourceId'])) {
+          continue;
+        }
+        marks[(mark['styleId'], mark['name'], mark['color'], source != null)] =
+            mark;
+        if (source == null && first <= start) {
+          styles.add(asString(mark['styleId']));
+        }
+      }
+    }
+    final firstStyle = wholeStyles.first.singleOrNull;
+    final activeStyle =
+        firstStyle != null &&
+            wholeStyles.every((styles) => styles.singleOrNull == firstStyle)
+        ? firstStyle
+        : null;
+    final count = _selectedVerses.length;
     final signedIn = _data['user'] != null;
-    return Material(
-      elevation: 4,
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: _scope!.eInk
-            ? const BorderSide(color: Colors.black, width: 2)
-            : BorderSide.none,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: 'Auswahl aufheben',
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _selectedVerses.clear();
-                    _selectionTab = null;
-                  }),
-            icon: const Icon(Icons.close),
-          ),
-          if (signedIn) ...[
-            IconButton(
-              tooltip: 'Auswahl zu Sammlungen',
-              onPressed: _busy ? null : () => _selectionLists(),
-              icon: const Icon(Icons.playlist_add),
+    return ReaderVerseSelection(
+      reference: count == 1
+          ? referenceLabel(_selectedVerses.values.single.reference)
+          : '$count Verse',
+      styles: asMaps(_data['highlightStyles']),
+      marks: marks.values.toList(),
+      activeStyleId: activeStyle,
+      signedIn: signedIn,
+      onChoose: _busy || !signedIn
+          ? null
+          : (id) => _applySelection(
+              _orderedSelection,
+              id == activeStyle ? 'removeHighlight' : 'highlight:$id',
+              null,
+              const {},
             ),
-          ],
-          IconButton(
-            tooltip: 'Notiz zur Auswahl',
-            onPressed: _busy ? null : () => _selectionNote(tab),
-            icon: const Icon(Icons.note_add_outlined),
-          ),
-          IconButton(
-            tooltip: 'Auswahl teilen',
-            onPressed: _busy ? null : _shareSelection,
-            icon: const Icon(Icons.share_outlined),
-          ),
-        ],
-      ),
+      onLogin: _busy || signedIn ? null : () => _scope!.open('/login'),
+      onCollections: _busy || !signedIn ? null : _selectionLists,
+      onNote: _busy ? null : () => _selectionNote(tab),
+      onShare: _busy ? null : _shareSelection,
+      onDismiss: _busy
+          ? null
+          : () => setState(() {
+              _selectedVerses.clear();
+              _selectionTab = null;
+            }),
     );
   }
 
@@ -2099,82 +2133,46 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                       if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
                     }),
                   )
-                : Stack(
-                    children: [
-                      _ChapterPane(
-                        key: paneKey,
-                        cache: _chapterCaches.putIfAbsent(
-                          '$tabKey:${resource['id']}',
-                          _ChapterCache.new,
-                        ),
-                        initial: asMap(column['initialChapter']),
-                        active:
-                            widget.active &&
-                            _shownTab(tile)['id'] == tab['id'] &&
-                            _mobileTile == tile['id'],
-                        resource: resource,
-                        reference: asMap(tab['reference']),
-                        fontScale: asInt(_data['readerFontScale'], 100) / 100,
-                        versePerLine: _versePerLine,
-                        selectionMode: selecting,
-                        selectedKeys: selecting
-                            ? _selectedVerses.keys.join('|')
-                            : '',
-                        highlightSelection: selecting
-                            ? _HighlightSelection(
-                                references: _selectedVerses.values
-                                    .map((verse) => verse.reference)
-                                    .toList(),
-                                styles: asMaps(_data['highlightStyles']),
-                                onAction: _busy || _data['user'] == null
-                                    ? null
-                                    : (action) => _applySelection(
-                                        _orderedSelection,
-                                        action,
-                                        null,
-                                        const {},
-                                      ),
-                                onLogin: _data['user'] != null
-                                    ? null
-                                    : () => _scope!.open('/login'),
-                              )
-                            : null,
-                        onReadingFocusChanged: (focused) {
-                          if (widget.active && resource['kind'] == 'bible') {
-                            widget.onReadingFocusChanged?.call(focused);
-                          }
-                        },
-                        onPosition: (reference) =>
-                            _position(tile, tab, reference),
-                        onWord: (reference, word, position) =>
-                            _word(tile, tab, reference, word, position),
-                        onVerse: (chapter, cell, reference) =>
-                            _verseMenu(tab, chapter, cell, reference),
-                        onSelect: (chapter, cell, reference) =>
-                            _toggleVerse(tab, chapter, cell, reference),
-                        onReference: (reference) =>
-                            _mutate('openBibleReference', {
-                              'reference': referenceLabel(reference),
-                              if (tab['linkSet'] != null)
-                                'linkSet': tab['linkSet'],
-                            }),
-                        onReferenceText: (reference) =>
-                            _mutate('openBibleReference', {
-                              'reference': reference,
-                              if (tab['linkSet'] != null)
-                                'linkSet': tab['linkSet'],
-                            }),
-                      ),
-                      if (selecting)
-                        Positioned(
-                          right: 8,
-                          top: 12,
-                          bottom: 12,
-                          child: SingleChildScrollView(
-                            child: _selectionToolbar(tab),
-                          ),
-                        ),
-                    ],
+                : _ChapterPane(
+                    key: paneKey,
+                    cache: _chapterCaches.putIfAbsent(
+                      '$tabKey:${resource['id']}',
+                      _ChapterCache.new,
+                    ),
+                    initial: asMap(column['initialChapter']),
+                    active:
+                        widget.active &&
+                        _shownTab(tile)['id'] == tab['id'] &&
+                        _mobileTile == tile['id'],
+                    resource: resource,
+                    reference: asMap(tab['reference']),
+                    fontScale: asInt(_data['readerFontScale'], 100) / 100,
+                    versePerLine: _versePerLine,
+                    selectionMode: selecting,
+                    selectedKeys: selecting
+                        ? _selectedVerses.keys.join('|')
+                        : '',
+                    onReadingFocusChanged: (focused) {
+                      if (widget.active && resource['kind'] == 'bible') {
+                        widget.onReadingFocusChanged?.call(focused);
+                      }
+                    },
+                    onPosition: (reference) => _position(tile, tab, reference),
+                    onWord: (reference, word, position) =>
+                        _word(tile, tab, reference, word, position),
+                    onVerse: (chapter, cell, reference) =>
+                        _verseMenu(tab, chapter, cell, reference),
+                    onSelect: (chapter, cell, reference) =>
+                        _toggleVerse(tab, chapter, cell, reference),
+                    onReference: (reference) => _mutate('openBibleReference', {
+                      'reference': referenceLabel(reference),
+                      if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
+                    }),
+                    onReferenceText: (reference) =>
+                        _mutate('openBibleReference', {
+                          'reference': reference,
+                          if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
+                        }),
                   ),
           ),
         ],
@@ -2217,6 +2215,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
               direction: asString(selectedResource['direction'], 'ltr'),
             ),
     );
+    final selection = _selectionFor(selectedTab);
+    widget.controller?.updateVerseSelection(this, selection);
     final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
@@ -2272,6 +2272,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
               ? const Center(child: Text('Kein Werk verfügbar.'))
               : _readerPanes(tiles, selectedTab, selectedResource),
         ),
+        if (widget.controller == null && selection != null)
+          ReaderVerseActionBar(selection: selection),
       ],
     );
   }
@@ -2306,19 +2308,6 @@ class _ChapterCache {
   double? viewportWidth;
 }
 
-class _HighlightSelection {
-  const _HighlightSelection({
-    required this.references,
-    required this.styles,
-    this.onAction,
-    this.onLogin,
-  });
-
-  final List<Json> references, styles;
-  final ValueChanged<String>? onAction;
-  final VoidCallback? onLogin;
-}
-
 class _ChapterPane extends StatefulWidget {
   const _ChapterPane({
     super.key,
@@ -2338,7 +2327,6 @@ class _ChapterPane extends StatefulWidget {
     this.versePerLine = false,
     this.selectionMode = false,
     this.selectedKeys = '',
-    this.highlightSelection,
   });
   final Json initial, resource, reference;
   final _ChapterCache cache;
@@ -2346,7 +2334,6 @@ class _ChapterPane extends StatefulWidget {
   final bool active, versePerLine;
   final bool selectionMode;
   final String selectedKeys;
-  final _HighlightSelection? highlightSelection;
   final void Function(Json) onPosition, onReference;
   final ValueChanged<bool> onReadingFocusChanged;
   final void Function(String) onReferenceText;
@@ -2367,8 +2354,6 @@ class _ReaderEntry {
 class _ChapterPaneState extends State<_ChapterPane> {
   late final ScrollController _scroll;
   final _viewport = GlobalKey();
-  final _paletteAnchor = ValueNotifier<Rect?>(null);
-  bool _anchorUpdateScheduled = false;
   final _center = GlobalKey();
   final _visible = <String, BuildContext>{};
   final _references = <String, Json>{};
@@ -2471,7 +2456,6 @@ class _ChapterPaneState extends State<_ChapterPane> {
     if (_scroll.hasClients) widget.cache.offset = _scroll.offset;
     widget.cache.anchorKey = _anchorKey;
     _scroll.dispose();
-    _paletteAnchor.dispose();
     super.dispose();
   }
 
@@ -2673,7 +2657,6 @@ class _ChapterPaneState extends State<_ChapterPane> {
   }
 
   void _onScroll() {
-    _schedulePaletteAnchor();
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
     widget.cache.offset = position.pixels;
@@ -3102,121 +3085,9 @@ class _ChapterPaneState extends State<_ChapterPane> {
         );
         WidgetsBinding.instance.addPostFrameCallback((_) => align(reference));
       }
-      final content = _buildContent(context);
-      final selection = widget.highlightSelection;
-      _schedulePaletteAnchor();
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          content,
-          if (selection != null)
-            Positioned.fill(
-              child: ValueListenableBuilder<Rect?>(
-                valueListenable: _paletteAnchor,
-                builder: (_, anchor, child) => anchor == null
-                    ? const SizedBox.shrink()
-                    : CustomSingleChildLayout(
-                        delegate: ReaderHighlightPaletteLayout(anchor),
-                        child: child,
-                      ),
-                child: _markPalette(selection),
-              ),
-            ),
-        ],
-      );
+      return _buildContent(context);
     },
   );
-
-  void _schedulePaletteAnchor() {
-    if (_anchorUpdateScheduled ||
-        (widget.highlightSelection == null && _paletteAnchor.value == null)) {
-      return;
-    }
-    _anchorUpdateScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _anchorUpdateScheduled = false;
-      if (!mounted) return;
-      final reference = widget.highlightSelection?.references.last;
-      _paletteAnchor.value = reference == null
-          ? null
-          : _boundsInViewport(reference);
-    });
-  }
-
-  Rect? _boundsInViewport(Json reference) {
-    final viewport = _viewport.currentContext?.findRenderObject();
-    if (viewport is! RenderBox || !viewport.hasSize) return null;
-    final target = _key(reference);
-    for (final id in _visible.keys) {
-      final index =
-          _paragraphReferences[id]?.indexWhere((ref) => _key(ref) == target) ??
-          -1;
-      if (index < 0) continue;
-      final state = _paragraphKeys[id]?.currentState;
-      final bounds = state?.passageBounds(index);
-      if (bounds == null) return null;
-      final text = state!.paragraph!;
-      final rect = bounds.shift(
-        text.localToGlobal(Offset.zero, ancestor: viewport),
-      );
-      final visible = rect.intersect(Offset.zero & viewport.size);
-      return visible.isEmpty ? null : visible;
-    }
-    return null;
-  }
-
-  Widget _markPalette(_HighlightSelection selection) {
-    final marks = <(Object?, Object?, Object?, bool), Json>{};
-    final wholeStyles = <Set<String>>[];
-    final chapters = {
-      for (final chapter in _chapters)
-        _key(asMap(chapter['reference'])): chapter,
-    };
-    for (final reference in selection.references) {
-      final chapter = chapters[_key({...reference, 'verse': null})];
-      final start = asInt(reference['verse']);
-      final end = asInt(reference['verseEnd'], start);
-      final styles = <String>{};
-      wholeStyles.add(styles);
-      for (final mark in asMaps(chapter?['highlights'])) {
-        final source = mark['resourceId'];
-        final first = asInt(mark['verse']);
-        final last = asInt(mark['endVerse'], first);
-        if (last < start ||
-            first > (source == null ? end : start) ||
-            (source != null && source != widget.resource['id'])) {
-          continue;
-        }
-        marks[(mark['styleId'], mark['name'], mark['color'], source != null)] =
-            mark;
-        if (source == null && first <= start) {
-          styles.add(asString(mark['styleId']));
-        }
-      }
-    }
-    final firstStyle = wholeStyles.first.singleOrNull;
-    final activeStyle =
-        firstStyle != null &&
-            wholeStyles.every((styles) => styles.singleOrNull == firstStyle)
-        ? firstStyle
-        : null;
-    final action = selection.onAction;
-    return ReaderHighlightPalette(
-      key: const ValueKey('reader-highlight-palette'),
-      reference: selection.references.length == 1
-          ? referenceLabel(selection.references.single)
-          : '${selection.references.length} Verse',
-      selectionCount: selection.references.length,
-      styles: selection.styles,
-      marks: marks.values.toList(),
-      activeStyleId: activeStyle,
-      onChoose: action == null
-          ? null
-          : (id) =>
-                action(id == activeStyle ? 'removeHighlight' : 'highlight:$id'),
-      onLogin: selection.onLogin,
-    );
-  }
 
   Future<void> refreshMarkChapters(Set<(int, int)> chapters) async {
     if (chapters.isEmpty) return;

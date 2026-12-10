@@ -17,6 +17,7 @@ import 'features/collections/collections_screen.dart';
 import 'features/documents/documents_screen.dart';
 import 'features/help/help_screen.dart';
 import 'features/reader/reading_scroll.dart';
+import 'features/reader/reader_verse_action_bar.dart';
 import 'features/reader/reader_screen.dart';
 import 'features/reader/offline_reader_screen.dart';
 import 'features/reader/offline_resource_manager.dart';
@@ -233,6 +234,7 @@ class _AppShellState extends State<_AppShell>
   final List<String> _history = [];
   static const _readingSystemUi = MethodChannel('de.akribos.app/reading');
   bool _focusedReading = false;
+  bool _hasVerseSelection = false;
   final _readingBody = GlobalKey();
   final _readingLocationSlot = GlobalKey();
   Rect? _readingLocationFrom;
@@ -318,6 +320,14 @@ class _AppShellState extends State<_AppShell>
   );
 
   final _readerController = ReaderController();
+
+  void _onVerseSelectionChanged() {
+    final active = _readerController.verseSelection.value != null;
+    if (!mounted || active == _hasVerseSelection) return;
+    setState(() => _hasVerseSelection = active);
+    if (!active && _activeBranch == 0) _setFocusedReading(false);
+  }
+
   final _branchPaths = <int, String>{
     0: '/',
     1: '/search',
@@ -393,6 +403,7 @@ class _AppShellState extends State<_AppShell>
   @override
   void initState() {
     super.initState();
+    _readerController.verseSelection.addListener(_onVerseSelectionChanged);
     _readingLocationAnimation =
         AnimationController(
           vsync: this,
@@ -1550,6 +1561,7 @@ class _AppShellState extends State<_AppShell>
     widget.api.onReaderConnectionRestored = null;
     _links?.cancel();
     _readingLocationAnimation.dispose();
+    _readerController.verseSelection.removeListener(_onVerseSelectionChanged);
     _readerController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -1874,10 +1886,16 @@ class _AppShellState extends State<_AppShell>
       ),
     );
     return PopScope(
-      canPop: _history.isEmpty && !_hasGuard && !_focusedReading,
+      canPop:
+          _history.isEmpty &&
+          !_hasGuard &&
+          !_focusedReading &&
+          !_hasVerseSelection,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (_focusedReading) {
+        if (_hasVerseSelection) {
+          _readerController.verseSelection.value?.onDismiss?.call();
+        } else if (_focusedReading) {
           _setFocusedReading(false);
         } else {
           _back();
@@ -1897,7 +1915,7 @@ class _AppShellState extends State<_AppShell>
                     removeTop: true,
                     child: SafeArea(
                       top: false,
-                      bottom: _focusedReading,
+                      bottom: _focusedReading && !_hasVerseSelection,
                       child: Column(
                         children: [
                           if (_ready)
@@ -1924,40 +1942,48 @@ class _AppShellState extends State<_AppShell>
               _movingReadingLocation(readingTitle),
           ],
         ),
-        bottomNavigationBar: ReadingChrome(
-          visible: _ready && !_focusedReading,
-          alignment: Alignment.bottomCenter,
-          child: ListenableBuilder(
-            listenable: _readerController,
-            builder: (context, _) => FloatingNavigationBar(
-              selectedIndex: _selected,
-              onSelected: _select,
-              eInk: widget.eInk,
-              destinations: [
-                const FloatingNavigationDestination(
-                  label: 'Lesen',
-                  icon: Icon(Icons.menu_book_outlined),
-                  selectedIcon: Icon(Icons.menu_book_rounded),
-                ),
-                const FloatingNavigationDestination(
-                  label: 'Suchen',
-                  icon: Icon(Icons.search_rounded),
-                ),
-                FloatingNavigationDestination(
-                  label: 'Tabs',
-                  semanticLabel: 'Tabs, ${_readerController.tabCount} geöffnet',
-                  icon: _TabCountIcon(count: _readerController.tabCount),
-                ),
-                const FloatingNavigationDestination(
-                  label: 'Notizen',
-                  icon: Icon(Icons.edit_note_outlined),
-                  selectedIcon: Icon(Icons.edit_note_rounded),
-                ),
-                const FloatingNavigationDestination(
-                  label: 'Mehr',
-                  icon: Icon(Icons.more_horiz_rounded),
-                ),
-              ],
+        bottomNavigationBar: ValueListenableBuilder(
+          valueListenable: _readerController.verseSelection,
+          builder: (_, selection, navigation) =>
+              _activeBranch == 0 && selection != null
+              ? ReaderVerseActionBar(selection: selection)
+              : navigation!,
+          child: ReadingChrome(
+            visible: _ready && !_focusedReading,
+            alignment: Alignment.bottomCenter,
+            child: ListenableBuilder(
+              listenable: _readerController,
+              builder: (context, _) => FloatingNavigationBar(
+                selectedIndex: _selected,
+                onSelected: _select,
+                eInk: widget.eInk,
+                destinations: [
+                  const FloatingNavigationDestination(
+                    label: 'Lesen',
+                    icon: Icon(Icons.menu_book_outlined),
+                    selectedIcon: Icon(Icons.menu_book_rounded),
+                  ),
+                  const FloatingNavigationDestination(
+                    label: 'Suchen',
+                    icon: Icon(Icons.search_rounded),
+                  ),
+                  FloatingNavigationDestination(
+                    label: 'Tabs',
+                    semanticLabel:
+                        'Tabs, ${_readerController.tabCount} geöffnet',
+                    icon: _TabCountIcon(count: _readerController.tabCount),
+                  ),
+                  const FloatingNavigationDestination(
+                    label: 'Notizen',
+                    icon: Icon(Icons.edit_note_outlined),
+                    selectedIcon: Icon(Icons.edit_note_rounded),
+                  ),
+                  const FloatingNavigationDestination(
+                    label: 'Mehr',
+                    icon: Icon(Icons.more_horiz_rounded),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

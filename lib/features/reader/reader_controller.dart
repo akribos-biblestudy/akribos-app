@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show GlobalKey;
 
 import '../../core/json.dart';
 import 'reader_companion.dart';
+import 'reader_verse_selection.dart';
 
 /// Exact resource currently displayed by the native Reader, independent of the
 /// saved workspace's other tiles and translations.
@@ -81,6 +82,17 @@ class ReaderController extends ChangeNotifier {
     });
   }
 
+  final _verseSelection = ValueNotifier<ReaderVerseSelection?>(null);
+  ValueListenable<ReaderVerseSelection?> get verseSelection => _verseSelection;
+
+  void updateVerseSelection(Object owner, ReaderVerseSelection? selection) {
+    scheduleMicrotask(() {
+      if (!_disposed && identical(_owner, owner)) {
+        _verseSelection.value = selection;
+      }
+    });
+  }
+
   int get tabCount => _tabCount;
   String get activeTitle => _activeTitle;
   ReaderSearchResource? get activeResource => _activeResource;
@@ -104,6 +116,9 @@ class ReaderController extends ChangeNotifier {
   void detach(Object owner) {
     if (_owner != owner) return;
     _owner = null;
+    scheduleMicrotask(() {
+      if (!_disposed && _owner == null) _verseSelection.value = null;
+    });
     _showTabs = null;
     _flush = null;
     _setVersePerLine = null;
@@ -144,6 +159,7 @@ class ReaderController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _readingLocation.dispose();
+    _verseSelection.dispose();
     readingLocationInFlight.dispose();
     super.dispose();
   }
