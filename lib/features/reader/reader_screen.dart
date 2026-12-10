@@ -26,6 +26,7 @@ import 'reader_resource_picker.dart';
 import 'reader_companion.dart';
 import 'reader_notes_companion.dart';
 import 'reader_tab_grid.dart';
+import 'reading_scroll.dart';
 
 class _SelectedVerse {
   const _SelectedVerse(this.reference, this.chapter, this.cell);
@@ -38,11 +39,14 @@ class ReaderScreen extends StatefulWidget {
     required this.path,
     this.controller,
     this.active = true,
+    this.focusedReading = false,
+    this.onReadingFocusChanged,
     this.localStore,
   });
   final String path;
   final ReaderController? controller;
-  final bool active;
+  final bool active, focusedReading;
+  final ValueChanged<bool>? onReadingFocusChanged;
   final ReaderLocalStore? localStore;
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
@@ -187,6 +191,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
       store: _store!,
       controller: widget.controller,
       active: widget.active,
+      focusedReading: widget.focusedReading,
+      onReadingFocusChanged: widget.onReadingFocusChanged,
     );
   }
 }
@@ -198,11 +204,14 @@ class _ReaderView extends StatefulWidget {
     required this.store,
     required this.controller,
     required this.active,
+    required this.focusedReading,
+    this.onReadingFocusChanged,
   });
   final Json data;
   final ReaderLocalStore store;
   final ReaderController? controller;
-  final bool active;
+  final bool active, focusedReading;
+  final ValueChanged<bool>? onReadingFocusChanged;
   @override
   State<_ReaderView> createState() => _ReaderViewState();
 }
@@ -1769,51 +1778,59 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
           )) {
         return reader;
       }
-      final companion = Expanded(
+      final companion = Flexible(
         key: const ValueKey('reader-companion'),
-        child: Material(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          child: Column(
-            children: [
-              Row(
+        flex: widget.focusedReading ? 0 : 1,
+        fit: FlexFit.tight,
+        child: Offstage(
+          offstage: widget.focusedReading,
+          child: SizedBox(
+            width: constraints.maxWidth / 2,
+            child: Material(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'Notizen',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            'Notizen',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      IconButton(
+                        tooltip: 'Notizenspalte schließen',
+                        icon: const Icon(Icons.close),
+                        onPressed: () =>
+                            _setCompanion(_companion.copyWith(enabled: false)),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Notizenspalte schließen',
-                    icon: const Icon(Icons.close),
-                    onPressed: () =>
-                        _setCompanion(_companion.copyWith(enabled: false)),
+                  if (_scope!.eInk)
+                    const SizedBox(
+                      width: double.infinity,
+                      height: 2,
+                      child: ColoredBox(color: Colors.black),
+                    ),
+                  Expanded(
+                    child: ReaderNotesCompanion(
+                      key: _companionPane,
+                      reference: Map.of(asMap(selectedTab['reference'])),
+                      active: widget.active,
+                      flush: _flush,
+                    ),
                   ),
                 ],
               ),
-              if (_scope!.eInk)
-                const SizedBox(
-                  width: double.infinity,
-                  height: 2,
-                  child: ColoredBox(color: Colors.black),
-                ),
-              Expanded(
-                child: ReaderNotesCompanion(
-                  key: _companionPane,
-                  reference: Map.of(asMap(selectedTab['reference'])),
-                  active: widget.active,
-                  flush: _flush,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       );
@@ -1825,13 +1842,16 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         key: const ValueKey('reader-two-columns'),
         children: [
           _companion.onLeft ? companion : primary,
-          VerticalDivider(
-            width: _scope!.eInk ? 2 : 1,
-            thickness: _scope!.eInk ? 2 : 1,
-            color: _scope!.eInk
-                ? Colors.black
-                : Theme.of(context).colorScheme.outlineVariant,
-          ),
+          if (widget.focusedReading)
+            const SizedBox.shrink()
+          else
+            VerticalDivider(
+              width: _scope!.eInk ? 2 : 1,
+              thickness: _scope!.eInk ? 2 : 1,
+              color: _scope!.eInk
+                  ? Colors.black
+                  : Theme.of(context).colorScheme.outlineVariant,
+            ),
           _companion.onLeft ? primary : companion,
         ],
       );
@@ -1884,7 +1904,9 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
             children: [
               Expanded(
                 child: TextButton(
-                  onPressed: () => _goTo(tile, tab),
+                  onPressed: widget.focusedReading
+                      ? () => widget.onReadingFocusChanged?.call(false)
+                      : () => _goTo(tile, tab),
                   child: ValueListenableBuilder(
                     valueListenable: _referenceRevision,
                     builder: (context, _, _) {
@@ -1915,42 +1937,43 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Tab-Einstellungen',
-                onSelected: (action) => _tabMenu(tile, tab, action),
-                itemBuilder: (context) => [
-                  const PopupMenuItem(
-                    value: 'replace',
-                    child: Text('Werk wechseln'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'close',
-                    child: Text('Tab schließen'),
-                  ),
-                  if (resource['kind'] == 'lexicon')
+              if (!widget.focusedReading)
+                PopupMenuButton<String>(
+                  tooltip: 'Tab-Einstellungen',
+                  onSelected: (action) => _tabMenu(tile, tab, action),
+                  itemBuilder: (context) => [
                     const PopupMenuItem(
-                      value: 'lookup',
-                      child: Text('Lexikoneintrag öffnen'),
+                      value: 'replace',
+                      child: Text('Werk wechseln'),
                     ),
-                  const PopupMenuItem(
-                    value: 'details',
-                    child: Text('Informationen zum Werk'),
-                  ),
-                  const PopupMenuDivider(),
-                  for (final link in ['', 'A', 'B', 'C', 'D', 'E'])
-                    PopupMenuItem(
-                      value: 'link:$link',
-                      child: _groupChoice(tab, link),
+                    const PopupMenuItem(
+                      value: 'close',
+                      child: Text('Tab schließen'),
                     ),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: ReaderGroupBadge(
-                    linkSet: tab['linkSet'] as String?,
-                    eInk: _scope!.eInk,
+                    if (resource['kind'] == 'lexicon')
+                      const PopupMenuItem(
+                        value: 'lookup',
+                        child: Text('Lexikoneintrag öffnen'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'details',
+                      child: Text('Informationen zum Werk'),
+                    ),
+                    const PopupMenuDivider(),
+                    for (final link in ['', 'A', 'B', 'C', 'D', 'E'])
+                      PopupMenuItem(
+                        value: 'link:$link',
+                        child: _groupChoice(tab, link),
+                      ),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: ReaderGroupBadge(
+                      linkSet: tab['linkSet'] as String?,
+                      eInk: _scope!.eInk,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           if (_scope!.eInk)
@@ -2024,6 +2047,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                             _selectionTab == '$tabKey:${resource['id']}'
                             ? _selectedVerses.keys.join('|')
                             : '',
+                        onReadingFocusChanged: (focused) {
+                          if (widget.active && resource['kind'] == 'bible') {
+                            widget.onReadingFocusChanged?.call(focused);
+                          }
+                        },
                         onPosition: (reference) =>
                             _position(tile, tab, reference),
                         onWord: (reference, word, position) =>
@@ -2194,6 +2222,7 @@ class _ChapterPane extends StatefulWidget {
     required this.resource,
     required this.reference,
     required this.onPosition,
+    required this.onReadingFocusChanged,
     required this.onWord,
     required this.onVerse,
     required this.onSelect,
@@ -2212,6 +2241,7 @@ class _ChapterPane extends StatefulWidget {
   final bool selectionMode;
   final String selectedKeys;
   final void Function(Json) onPosition, onReference;
+  final ValueChanged<bool> onReadingFocusChanged;
   final void Function(String) onReferenceText;
   final void Function(Json, Json, int) onWord;
   final void Function(Json, Json, Json) onVerse;
@@ -2984,41 +3014,46 @@ class _ChapterPaneState extends State<_ChapterPane> {
     return Column(
       children: [
         Expanded(
-          child: NotificationListener<ScrollStartNotification>(
-            onNotification: (notification) {
-              if (notification.dragDetails != null) _userScroll = true;
-              return false;
+          child: ReadingScroll(
+            onFocusChanged: (value) {
+              if (widget.active) widget.onReadingFocusChanged(value);
             },
-            child: Scrollbar(
-              controller: _scroll,
-              child: CustomScrollView(
-                key: _viewport,
+            child: NotificationListener<ScrollStartNotification>(
+              onNotification: (notification) {
+                if (notification.dragDetails != null) _userScroll = true;
+                return false;
+              },
+              child: Scrollbar(
                 controller: _scroll,
-                center: _center,
-                scrollCacheExtent: const ScrollCacheExtent.pixels(280),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (_, index) => _item(anchor - 1 - index),
-                        childCount: anchor,
-                        addAutomaticKeepAlives: false,
+                child: CustomScrollView(
+                  key: _viewport,
+                  controller: _scroll,
+                  center: _center,
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(280),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (_, index) => _item(anchor - 1 - index),
+                          childCount: anchor,
+                          addAutomaticKeepAlives: false,
+                        ),
                       ),
                     ),
-                  ),
-                  SliverPadding(
-                    key: _center,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (_, index) => _item(anchor + index),
-                        childCount: _entries.length - anchor,
-                        addAutomaticKeepAlives: false,
+                    SliverPadding(
+                      key: _center,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (_, index) => _item(anchor + index),
+                          childCount: _entries.length - anchor,
+                          addAutomaticKeepAlives: false,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
