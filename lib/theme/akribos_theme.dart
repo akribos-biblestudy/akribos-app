@@ -33,6 +33,7 @@ class AkribosThemeTokens extends ThemeExtension<AkribosThemeTokens> {
     required this.accentSoft,
     required this.shadow,
     this.eInk = false,
+    this.eInkColor = false,
   });
 
   final Color paper,
@@ -43,7 +44,7 @@ class AkribosThemeTokens extends ThemeExtension<AkribosThemeTokens> {
       accent,
       accentSoft,
       shadow;
-  final bool eInk;
+  final bool eInk, eInkColor;
 
   static AkribosThemeTokens of(BuildContext context) =>
       Theme.of(context).extension<AkribosThemeTokens>() ??
@@ -60,6 +61,7 @@ class AkribosThemeTokens extends ThemeExtension<AkribosThemeTokens> {
     Color? accentSoft,
     Color? shadow,
     bool? eInk,
+    bool? eInkColor,
   }) => AkribosThemeTokens(
     paper: paper ?? this.paper,
     paperDeep: paperDeep ?? this.paperDeep,
@@ -70,6 +72,7 @@ class AkribosThemeTokens extends ThemeExtension<AkribosThemeTokens> {
     accentSoft: accentSoft ?? this.accentSoft,
     shadow: shadow ?? this.shadow,
     eInk: eInk ?? this.eInk,
+    eInkColor: eInkColor ?? this.eInkColor,
   );
 
   @override
@@ -85,22 +88,28 @@ class AkribosThemeTokens extends ThemeExtension<AkribosThemeTokens> {
       accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
       shadow: Color.lerp(shadow, other.shadow, t)!,
       eInk: t < .5 ? eInk : other.eInk,
+      eInkColor: t < .5 ? eInkColor : other.eInkColor,
     );
   }
 }
 
-AkribosThemeTokens _tokens(Brightness brightness, bool eInk) {
+AkribosThemeTokens _tokens(
+  Brightness brightness,
+  bool eInk, [
+  bool eInkColor = false,
+]) {
   if (eInk) {
-    return const AkribosThemeTokens(
+    return AkribosThemeTokens(
       paper: Colors.white,
       paperDeep: Colors.white,
       surfaceRaised: Colors.white,
       line: Colors.black,
       muted: Colors.black,
-      accent: Colors.black,
-      accentSoft: Color(0xffeeeeee),
+      accent: eInkColor ? AkribosColors.green900 : Colors.black,
+      accentSoft: eInkColor ? AkribosColors.green100 : const Color(0xffeeeeee),
       shadow: Colors.transparent,
       eInk: true,
+      eInkColor: eInkColor,
     );
   }
   final dark = brightness == Brightness.dark;
@@ -119,10 +128,14 @@ AkribosThemeTokens _tokens(Brightness brightness, bool eInk) {
 /// Explicit PWA colors and geometry; no generated Material seed palette.
 /// Controls use the platform's sans serif. Reading and area headings use the
 /// locally bundled Akribos Text; Hebrew retains its bundled fallback.
-ThemeData buildAkribosTheme(Brightness brightness, {bool eInk = false}) {
+ThemeData buildAkribosTheme(
+  Brightness brightness, {
+  bool eInk = false,
+  bool eInkColor = false,
+}) {
   if (eInk) brightness = Brightness.light;
   final dark = brightness == Brightness.dark;
-  final tokens = _tokens(brightness, eInk);
+  final tokens = _tokens(brightness, eInk, eInkColor);
   final ink = eInk
       ? Colors.black
       : dark
@@ -136,7 +149,7 @@ ThemeData buildAkribosTheme(Brightness brightness, {bool eInk = false}) {
   final scheme = ColorScheme(
     brightness: brightness,
     primary: eInk
-        ? Colors.black
+        ? tokens.accent
         : dark
         ? AkribosColors.green300
         : AkribosColors.green700,
@@ -151,7 +164,7 @@ ThemeData buildAkribosTheme(Brightness brightness, {bool eInk = false}) {
     onTertiary: dark ? AkribosColors.darkPaper : Colors.white,
     tertiaryContainer: tokens.accentSoft,
     onTertiaryContainer: tokens.accent,
-    error: eInk
+    error: eInk && !eInkColor
         ? Colors.black
         : dark
         ? const Color(0xffffb4ab)
