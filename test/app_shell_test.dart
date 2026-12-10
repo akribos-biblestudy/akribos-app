@@ -457,24 +457,40 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      final notesTab = find.widgetWithText(TextButton, 'Notizen');
+      final preparationsTab = find.widgetWithText(TextButton, 'Ausarbeitungen');
       Future<void> openPreparations() async {
-        await tester.tap(find.byTooltip('Weitere Optionen'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Ausarbeitungen'));
+        await tester.tap(preparationsTab);
         await tester.pumpAndSettle();
       }
 
       await select('Notizen');
       expect(find.byTooltip('Zurück'), findsNothing);
-      expect(find.text('Ausarbeitungen'), findsNothing);
+      expect(preparationsTab, findsOneWidget);
+      expect(tester.widget<TextButton>(notesTab).onPressed, isNull);
+      await tester.tap(find.byTooltip('Weitere Optionen'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Papierkorb'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Ausarbeitungen'),
+        findsNothing,
+      );
+      expect(find.text('Aktuelles Kapitel'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await openPreparations();
       expect(find.text('Meine Ausarbeitung'), findsOneWidget);
-      await select('Notizen');
+      expect(tester.widget<TextButton>(preparationsTab).onPressed, isNull);
+      await tester.tap(notesTab);
+      await tester.pumpAndSettle();
       expect(Uri.parse(api.pageCalls.last).queryParameters, {
         'kind': 'note',
         'passage': 'Joh3,1-999',
       });
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(tester.widget<TextButton>(notesTab).onPressed, isNull);
       expect(find.text('Persönliche Notiz'), findsOneWidget);
       expect(find.text('Meine Ausarbeitung'), findsNothing);
       await openPreparations();
@@ -495,7 +511,7 @@ void main() {
       allowLeave = true;
       await select('Notizen');
       expect(guardCalls, 2);
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(tester.widget<TextButton>(notesTab).onPressed, isNull);
       scope.setNavigationGuard(owner, null);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -542,27 +558,38 @@ void main() {
       await select('Notizen');
       expect(find.byKey(const ValueKey('notes-current-chapter')), findsNothing);
       expect(Uri.parse(api.pageCalls.last).queryParameters, {'kind': 'note'});
-      await tester.tap(find.byTooltip('Weitere Optionen'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(CheckedPopupMenuItem<String>));
-      await tester.pumpAndSettle();
-      expect(
-        Uri.parse(api.pageCalls.last).queryParameters['passage'],
-        'Joh3,1-999',
-      );
       await tester.tap(find.byTooltip('Filtern'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<TextFormField>(
-              find.widgetWithText(TextFormField, 'Bibelstelle'),
-            )
-            .controller!
-            .text,
-        'Joh3',
-      );
+      final chapterSwitch = find.byType(SwitchListTile);
+      expect(find.text('Aktuelles Kapitel'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(chapterSwitch).value, isFalse);
+      expect(find.widgetWithText(TextFormField, 'Bibelstelle'), findsOneWidget);
+      await tester.tap(chapterSwitch);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextFormField, 'Bibelstelle'), findsNothing);
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
+      expect(Uri.parse(api.pageCalls.last).queryParameters, {'kind': 'note'});
+
+      await tester.tap(find.byTooltip('Filtern'));
+      await tester.pumpAndSettle();
+      await tester.tap(chapterSwitch);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Suchtext'),
+        'Gnade',
+      );
+      await tester.tap(find.text('Anwenden'));
+      await tester.pumpAndSettle();
+      expect(Uri.parse(api.pageCalls.last).queryParameters, {
+        'kind': 'note',
+        'q': 'Gnade',
+        'passage': 'Joh3,1-999',
+      });
+      expect(
+        find.byKey(const ValueKey('notes-current-chapter')),
+        findsOneWidget,
+      );
       final scope = AppScope.of(tester.element(find.byType(DocumentsScreen)));
       await scope.open('/notes?passage=Joh3%2C36&resource=SEEDDE');
       await tester.pumpAndSettle();
@@ -608,7 +635,7 @@ void main() {
         'kind': 'note',
         'passage': 'Joh3,1-999',
       });
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Notizen'), findsOneWidget);
       await scope.open('/sermons/templates');
       await tester.pumpAndSettle();
       expect(api.pageCalls.last, '/sermons');

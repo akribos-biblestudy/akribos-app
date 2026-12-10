@@ -175,7 +175,7 @@ void main() {
     final empty = find.text('Keine Notizen zu Psalm 21');
     expect(empty, findsOneWidget);
     expect(tester.getTopLeft(empty).dy, lessThan(220));
-    expect(find.text('Ausarbeitungen'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Ausarbeitungen'), findsOneWidget);
     expect(find.byTooltip('Filtern'), findsOneWidget);
   });
 
@@ -203,7 +203,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Notizen'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Ausarbeitungen'), findsOneWidget);
 
       final collection = _FakeApi({
         'list': {'title': 'Glaube und Hoffnung'},

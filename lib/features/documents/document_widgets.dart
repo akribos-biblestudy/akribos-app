@@ -34,6 +34,14 @@ Future<Json?> editFeatureFields(
   List<FeatureField> fields, {
   String submit = 'Speichern',
   Future<void> Function(Json fields)? onSubmit,
+  ({
+    String name,
+    String label,
+    String? subtitle,
+    bool value,
+    Set<String> hides,
+  })?
+  toggle,
 }) async {
   final controllers = {
     for (final field in fields)
@@ -45,6 +53,10 @@ Future<Json?> editFeatureFields(
   };
   final form = GlobalKey<FormState>();
   bool busy = false;
+  var toggleValue = toggle?.value ?? false;
+  final visibleFields = fields.where(
+    (field) => !toggleValue || toggle?.hides.contains(field.name) != true,
+  );
   String? error;
   try {
     final route = DialogRoute<Json>(
@@ -63,7 +75,23 @@ Future<Json?> editFeatureFields(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final field in fields)
+                      if (toggle != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(toggle.label),
+                            subtitle: toggle.subtitle == null
+                                ? null
+                                : Text(toggle.subtitle!),
+                            value: toggleValue,
+                            onChanged: busy
+                                ? null
+                                : (value) =>
+                                      setState(() => toggleValue = value),
+                          ),
+                        ),
+                      for (final field in visibleFields)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 16),
                           child: field.options == null
@@ -130,7 +158,8 @@ Future<Json?> editFeatureFields(
                     : () async {
                         if (!form.currentState!.validate()) return;
                         final values = <String, dynamic>{
-                          for (final field in fields)
+                          if (toggle != null) toggle.name: toggleValue,
+                          for (final field in visibleFields)
                             field.name: controllers[field.name]!.text,
                         };
                         if (onSubmit != null) {

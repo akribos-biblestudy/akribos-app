@@ -39,9 +39,9 @@ Nach einem Werkwechsel wird der bisherige Suchbegriff für dieses Werk erneut ge
 und Ergebnisseite werden zurückgesetzt. Beim selben Werk bleibt der Suchstand erhalten. Während
 des Lesens wird keine Hintergrundsuche ausgeführt. Die Werkauswahl im Reader hat vier Tabs
 für Bibeln, Kommentare, Lexika und Querverweise. „Notizen“ öffnet die Notizbibliothek
-mit einer kompakten Kopfzeile. Ein Chip zeigt das aktuelle Kapitel an und lässt sich
-entfernen. Filter, Papierkorb und der Wechsel zu Ausarbeitungen sind in der Kopfzeile
-erreichbar. Import und Vorlagen entfallen, Boardspalten sind nur lesbar;
+mit den Tabs „Notizen“ und „Ausarbeitungen“. „Aktuelles Kapitel“ steht im Filterdialog.
+Ein Chip zeigt das aktive Kapitel an und lässt sich entfernen. Der Papierkorb steht
+im Drei-Punkte-Menü. Import und Vorlagen entfallen, Boardspalten sind nur lesbar;
 Dokumente können weiterhin zwischen ihnen verschoben werden.
 
 „Mehr“ enthält weiterhin „Über Akribos“, aber keine Einträge für Datenschutz, Impressum oder

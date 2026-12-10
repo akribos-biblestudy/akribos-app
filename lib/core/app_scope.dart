@@ -26,7 +26,8 @@ class AppScope extends InheritedWidget {
   });
   final String notesChapter;
   final bool notesChapterEnabled;
-  final Future<void> Function(bool)? setNotesChapterEnabled;
+  final Future<void> Function(bool, {Map<String, String>? filters})?
+  setNotesChapterEnabled;
   final AppUpdateController? updates;
   final Future<void> Function()? openUpdateStore;
   final AppApi api;

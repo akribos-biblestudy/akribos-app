@@ -165,67 +165,101 @@ class _Library extends StatelessWidget {
     }, reload: reload);
   }
 
+  bool _chapterActive(AppScope scope, String? passage) =>
+      scope.setNotesChapterEnabled != null &&
+      scope.notesChapterEnabled &&
+      scope.notesChapter.isNotEmpty &&
+      passage == scope.notesChapter;
+
   Future<void> _filter(BuildContext context) async {
+    final scope = AppScope.of(context);
     final filters = asMap(data['filters']);
-    final fields = await editFeatureFields(context, 'Bibliothek filtern', [
-      FeatureField('q', 'Suchtext', value: asString(filters['q'])),
-      if (sermons) ...[
-        FeatureField(
-          'status',
-          'Vorbereitungsschritt',
-          value: asString(filters['status']),
-          options: itemOptions(
-            asMap(data['board'])['columns'],
-            label: 'name',
-            empty: 'Alle Schritte',
+    final passage = Uri.parse(path).queryParameters['passage'];
+    final chapterActive = _chapterActive(scope, passage);
+    final setChapter = scope.setNotesChapterEnabled;
+    const chapterToggle = 'currentChapter';
+    final fields = await editFeatureFields(
+      context,
+      'Bibliothek filtern',
+      [
+        FeatureField('q', 'Suchtext', value: asString(filters['q'])),
+        if (sermons) ...[
+          FeatureField(
+            'status',
+            'Vorbereitungsschritt',
+            value: asString(filters['status']),
+            options: itemOptions(
+              asMap(data['board'])['columns'],
+              label: 'name',
+              empty: 'Alle Schritte',
+            ),
           ),
-        ),
-        FeatureField(
-          'format',
-          'Format',
-          value: asString(filters['format']),
-          options: {'': 'Alle Formate', ...sermonFormats},
-        ),
-        FeatureField('series', 'Serie', value: asString(filters['series'])),
-      ] else ...[
-        FeatureField('tag', 'Tag / Untertag', value: asString(filters['tag'])),
-        FeatureField(
-          'passage',
-          'Bibelstelle',
-          value:
-              Uri.parse(path).queryParameters['passage'] ??
-              asString(filters['passage']),
-        ),
-        FeatureField(
-          'book',
-          'Bibelbuch',
-          value: asString(filters['book']),
-          options: {
-            '': 'Alle Bücher',
-            for (final book in bibleBooks) '${book.id}': book.name,
-          },
-        ),
-        FeatureField(
-          'resource',
-          'Bibel für Stellenfilter',
-          value: asString(filters['resourceId']),
-          options: {
-            '': 'Alle Bibeln',
-            'canonical': 'Ohne Übersetzungsbindung',
-            ...itemOptions(data['bibles'], label: 'tabTitle'),
-          },
-        ),
+          FeatureField(
+            'format',
+            'Format',
+            value: asString(filters['format']),
+            options: {'': 'Alle Formate', ...sermonFormats},
+          ),
+          FeatureField('series', 'Serie', value: asString(filters['series'])),
+        ] else ...[
+          FeatureField(
+            'tag',
+            'Tag / Untertag',
+            value: asString(filters['tag']),
+          ),
+          FeatureField(
+            'passage',
+            'Bibelstelle',
+            value: chapterActive ? '' : passage ?? asString(filters['passage']),
+          ),
+          FeatureField(
+            'book',
+            'Bibelbuch',
+            value: asString(filters['book']),
+            options: {
+              '': 'Alle Bücher',
+              for (final book in bibleBooks) '${book.id}': book.name,
+            },
+          ),
+          FeatureField(
+            'resource',
+            'Bibel für Stellenfilter',
+            value: asString(filters['resourceId']),
+            options: {
+              '': 'Alle Bibeln',
+              'canonical': 'Ohne Übersetzungsbindung',
+              ...itemOptions(data['bibles'], label: 'tabTitle'),
+            },
+          ),
+        ],
+        FeatureField('year', 'Jahr', value: asString(filters['year'])),
       ],
-      FeatureField('year', 'Jahr', value: asString(filters['year'])),
-    ], submit: 'Anwenden');
+      submit: 'Anwenden',
+      toggle: !sermons && setChapter != null && scope.notesChapter.isNotEmpty
+          ? (
+              name: chapterToggle,
+              label: 'Aktuelles Kapitel',
+              subtitle: _passageCaption(scope.notesChapter),
+              value: chapterActive,
+              hides: const {'passage', 'book', 'resource'},
+            )
+          : null,
+    );
     if (fields == null || !context.mounted) return;
+    final currentChapter = fields.remove(chapterToggle);
     final params = <String, String>{
       if (!sermons) 'kind': 'note',
       for (final entry in fields.entries)
         if (asString(entry.value).isNotEmpty) entry.key: asString(entry.value),
       if (filters['deleted'] == true) 'deleted': '1',
     };
-    await AppScope.of(context).open(
+    if (setChapter != null &&
+        currentChapter is bool &&
+        currentChapter != scope.notesChapterEnabled) {
+      await setChapter(currentChapter, filters: params);
+      return;
+    }
+    await scope.open(
       Uri(
         path: sermons ? '/sermons' : '/notes',
         queryParameters: params.isEmpty ? null : params,
@@ -387,6 +421,119 @@ class _Library extends StatelessWidget {
     );
   }
 
+  Widget _libraryHeader(
+    BuildContext context, {
+    required bool hasFilters,
+    bool deleted = false,
+    String? resetPath,
+  }) {
+    final scope = AppScope.of(context);
+    final theme = Theme.of(context);
+    Widget tab(String label, String target, {required bool selected}) {
+      final color = selected
+          ? theme.colorScheme.primary
+          : theme.colorScheme.onSurfaceVariant;
+      return Semantics(
+        selected: selected,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? color : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
+          child: TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: color,
+              disabledForegroundColor: color,
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: selected ? null : () => scope.open(target),
+            child: Text(label),
+          ),
+        ),
+      );
+    }
+
+    final tabs = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          tab('Notizen', notesLibraryPath, selected: !sermons),
+          tab('Ausarbeitungen', '/sermons', selected: sermons),
+        ],
+      ),
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!deleted)
+          IconButton(
+            tooltip: sermons ? 'Neue Ausarbeitung' : 'Neue Notiz',
+            onPressed: () => _create(context),
+            icon: const Icon(Icons.add),
+          ),
+        IconButton(
+          tooltip: 'Filtern',
+          onPressed: () => _filter(context),
+          color: hasFilters ? theme.colorScheme.primary : null,
+          icon: const Icon(Icons.tune),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'Weitere Optionen',
+          onSelected: scope.open,
+          itemBuilder: (_) => [
+            if (resetPath != null)
+              PopupMenuItem(
+                value: resetPath,
+                child: const Text('Filter zurücksetzen'),
+              ),
+            PopupMenuItem(
+              value: deleted ? notesLibraryPath : '/notes?kind=note&deleted=1',
+              child: Text(deleted ? 'Zur Bibliothek' : 'Papierkorb'),
+            ),
+          ],
+        ),
+      ],
+    );
+    if (deleted) {
+      return Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text('Papierkorb', style: theme.textTheme.titleLarge),
+            ),
+          ),
+          actions,
+        ],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tabsWidth = MediaQuery.textScalerOf(context).scale(184);
+        if (constraints.maxWidth >= tabsWidth + 3 * 48) {
+          return Row(
+            children: [
+              Expanded(child: tabs),
+              actions,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tabs,
+            Align(alignment: Alignment.centerRight, child: actions),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _notes(BuildContext context) {
     final scope = AppScope.of(context);
     final theme = Theme.of(context);
@@ -396,11 +543,7 @@ class _Library extends StatelessWidget {
     final params = Uri.parse(path).queryParameters;
     final passage = params['passage'] ?? '';
     final setChapter = scope.setNotesChapterEnabled;
-    final chapterActive =
-        setChapter != null &&
-        scope.notesChapterEnabled &&
-        scope.notesChapter.isNotEmpty &&
-        passage == scope.notesChapter;
+    final chapterActive = _chapterActive(scope, passage);
     final otherFilters = params.entries.any(
       (entry) =>
           const {
@@ -422,64 +565,11 @@ class _Library extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    deleted ? 'Papierkorb' : 'Meine Notizen',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-              ),
-              if (!deleted)
-                IconButton(
-                  tooltip: 'Neue Notiz',
-                  onPressed: () => _create(context),
-                  icon: const Icon(Icons.add),
-                ),
-              IconButton(
-                tooltip: 'Filtern',
-                onPressed: () => _filter(context),
-                color: hasFilters ? theme.colorScheme.primary : null,
-                icon: const Icon(Icons.tune),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Weitere Optionen',
-                onSelected: (value) {
-                  if (value == 'chapter') {
-                    setChapter?.call(!chapterActive);
-                  } else {
-                    scope.open(value);
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (setChapter != null)
-                    CheckedPopupMenuItem(
-                      value: 'chapter',
-                      enabled: scope.notesChapter.isNotEmpty,
-                      checked: chapterActive,
-                      child: const Text('Aktuelles Kapitel'),
-                    ),
-                  if (otherFilters)
-                    PopupMenuItem(
-                      value: resetPath,
-                      child: const Text('Filter zurücksetzen'),
-                    ),
-                  PopupMenuItem(
-                    value: deleted
-                        ? notesLibraryPath
-                        : '/notes?kind=note&deleted=1',
-                    child: Text(deleted ? 'Zur Bibliothek' : 'Papierkorb'),
-                  ),
-                  const PopupMenuItem(
-                    value: '/sermons',
-                    child: Text('Ausarbeitungen'),
-                  ),
-                ],
-              ),
-            ],
+          _libraryHeader(
+            context,
+            deleted: deleted,
+            hasFilters: hasFilters,
+            resetPath: otherFilters ? resetPath : null,
           ),
           if (hasFilters)
             Wrap(
@@ -491,7 +581,7 @@ class _Library extends StatelessWidget {
                     label: Text(_passageCaption(passage)),
                     tooltip: 'Aktuelles Kapitel',
                     deleteButtonTooltipMessage: 'Kapitelbeschränkung aufheben',
-                    onDeleted: () => setChapter(false),
+                    onDeleted: () => setChapter?.call(false),
                     visualDensity: VisualDensity.compact,
                   ),
                 if (otherFilters)
@@ -545,7 +635,7 @@ class _Library extends StatelessWidget {
                           Text(title, style: theme.textTheme.titleSmall),
                           if (chapterActive && !otherFilters && !deleted)
                             TextButton(
-                              onPressed: () => setChapter(false),
+                              onPressed: () => setChapter?.call(false),
                               child: const Text('Alle Notizen anzeigen'),
                             )
                           else if (otherFilters)
@@ -574,96 +664,78 @@ class _Library extends StatelessWidget {
     if (!sermons) return _notes(context);
     final documents = asMaps(data['sermons']);
     final columns = asMaps(asMap(data['board'])['columns']);
-    return RefreshIndicator(
-      onRefresh: reload,
-      child: ListView(
-        padding: const EdgeInsets.all(24),
+    final hasFilters = Uri.parse(path).queryParameters.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => AppScope.of(context).open(notesLibraryPath),
-                icon: const Icon(Icons.description_outlined),
-                label: const Text('Meine Notizen'),
-              ),
-            ),
-          ),
-          FeatureHeading(
-            'Vorbereitung',
-            subtitle: 'Gedanken sammeln. Gemeinsam weiterdenken.',
-            actions: [
-              FilledButton.icon(
-                onPressed: () => _create(context),
-                icon: const Icon(Icons.add),
-                label: const Text('Ausarbeitung'),
-              ),
-              IconButton(
-                onPressed: () => _filter(context),
-                icon: const Icon(Icons.tune),
-                tooltip: 'Filtern',
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Weitere Optionen',
-                onSelected: (value) => AppScope.of(context).open(value),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: '/notes?kind=note&deleted=1',
-                    child: Text('Papierkorb'),
+          _libraryHeader(context, hasFilters: hasFilters),
+          const Divider(height: 1),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: reload,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 16,
+                ),
+                children: [
+                  if (hasFilters)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => AppScope.of(context).open('/sermons'),
+                        icon: const Icon(Icons.filter_alt_off_outlined),
+                        label: const Text('Filter zurücksetzen'),
+                      ),
+                    ),
+                  if (data['filterError'] != null)
+                    const Text(
+                      'Ein Filter war ungültig. Bitte prüfe die Filterauswahl.',
+                    ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      Widget boardColumn(Json column) => SizedBox(
+                        width: constraints.maxWidth >= 720
+                            ? 300
+                            : constraints.maxWidth,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              asString(column['name']),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            for (final document in documents.where(
+                              (item) => item['sermonStatus'] == column['id'],
+                            ))
+                              _documentCard(context, document),
+                            const SizedBox(height: 16),
+                          ],
+                        ),
+                      );
+                      return constraints.maxWidth >= 720
+                          ? SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final column in columns)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 16),
+                                      child: boardColumn(column),
+                                    ),
+                                ],
+                              ),
+                            )
+                          : Column(children: columns.map(boardColumn).toList());
+                    },
                   ),
                 ],
               ),
-            ],
-          ),
-          if (Uri.parse(path).queryParameters.isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => AppScope.of(context).open('/sermons'),
-                icon: const Icon(Icons.filter_alt_off_outlined),
-                label: const Text('Filter zurücksetzen'),
-              ),
             ),
-          if (data['filterError'] != null)
-            const Text(
-              'Ein Filter war ungültig. Bitte prüfe die Filterauswahl.',
-            ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              Widget boardColumn(Json column) => SizedBox(
-                width: constraints.maxWidth >= 720 ? 300 : constraints.maxWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      asString(column['name']),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    for (final document in documents.where(
-                      (item) => item['sermonStatus'] == column['id'],
-                    ))
-                      _documentCard(context, document),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              );
-              return constraints.maxWidth >= 720
-                  ? SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final column in columns)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 16),
-                              child: boardColumn(column),
-                            ),
-                        ],
-                      ),
-                    )
-                  : Column(children: columns.map(boardColumn).toList());
-            },
           ),
         ],
       ),

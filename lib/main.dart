@@ -354,7 +354,10 @@ class _AppShellState extends State<_AppShell>
   String _notesPreferenceKey(String owner) =>
       'akribos.notes.chapter.${Uri.encodeComponent(widget.api.origin.origin)}.${Uri.encodeComponent(owner)}';
 
-  Future<void> _setNotesChapterEnabled(bool enabled) async {
+  Future<void> _setNotesChapterEnabled(
+    bool enabled, {
+    Map<String, String>? filters,
+  }) async {
     if (!await _flushBranch() || !mounted) return;
     final owner = _sessionOwner;
     try {
@@ -362,11 +365,13 @@ class _AppShellState extends State<_AppShell>
       await preferences.setBool(_notesPreferenceKey(owner ?? ''), enabled);
       if (!mounted || owner != _sessionOwner) return;
       setState(() => _notesChapterEnabled = enabled);
-      final params = {...Uri.parse(_path).queryParameters}
-        ..remove('passage')
-        ..remove('book')
-        ..remove('resource')
-        ..remove('page');
+      final params =
+          filters ??
+          ({...Uri.parse(_path).queryParameters}
+            ..remove('passage')
+            ..remove('book')
+            ..remove('resource')
+            ..remove('page'));
       await _open(Uri(path: '/notes', queryParameters: params).toString());
     } catch (error) {
       if (mounted) showError(context, error);

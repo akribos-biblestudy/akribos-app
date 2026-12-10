@@ -195,11 +195,12 @@ actions. Preserve ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
 The floating Notes destination opens /notes?kind=note after flushing guards, with passage set
 to the visible Reader chapter by default. Remove the compact chapter chip to disable this,
-or change Aktuelles Kapitel in Weitere Optionen. Persist that preference per origin/account.
-Keep filters and secondary navigation in the compact notes header. Use the existing server passage filter across
-translations, never only filter a loaded page. Explicit manual passage filters remain possible.
-The tab overview has no separate Notes button. Offer
-Notes/Preparations switching in that library; no duplicate Preparations destination in More. Import, template management and preparation
+or change Aktuelles Kapitel in the filter dialog. Persist that preference per origin/account.
+When enabled in the dialog, the current chapter replaces manual passage, book and translation
+filters. Other filters apply in the same navigation. Use the existing server passage filter across
+translations, never only filter a loaded page.
+The library header offers Notes and Preparations tabs and keeps the trash in its overflow.
+The Reader's tab overview has no separate Notes button. More has no duplicate Preparations destination. Import, template management and preparation
 column editing are excluded from mobile UI; moving documents between existing steps remains.
 Help currently shows a local placeholder, never the web help catalogue. After the app is
 finished, write separate Android/iOS phone/tablet instructions as a later task (docs/TODO.md).
