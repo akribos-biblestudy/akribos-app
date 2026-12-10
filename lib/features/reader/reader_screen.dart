@@ -21,6 +21,8 @@ import 'reader_verse_menu.dart';
 import 'reader_state.dart';
 import 'verse_text.dart';
 import 'reader_local_store.dart';
+import 'reader_metadata_cache.dart';
+import 'reader_resource_picker.dart';
 import 'reader_companion.dart';
 import 'reader_notes_companion.dart';
 import 'reader_tab_grid.dart';
@@ -124,6 +126,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
           );
           if (mounted && generation == _generation) {
             setState(() => _data = data);
+            if (data['readerResources'] is List) {
+              unawaited(
+                ReaderMetadataCache(api.origin, store.userId).write(
+                  'catalog',
+                  readerCatalogMetadata(data['readerResources']),
+                ),
+              );
+            }
           }
           return;
         } on AppRedirect catch (redirect) {
@@ -1120,35 +1130,30 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   }
 
   Future<void> _chooseResource(Json tile, {Json? replace}) async {
-    final resources = asMaps(_data['readerResources']);
+    final api = _scope!.api;
+    final owner = widget.store.userId;
+    final generation = api.offlineIdentityGeneration;
+    final cache = ReaderMetadataCache(api.origin, owner);
     final resource = await showModalBottomSheet<Json>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (context) => SizedBox(
-        height: MediaQuery.sizeOf(context).height * .75,
-        child: ListView(
-          children: [
-            const ListTile(title: Text('Werk auswählen')),
-            for (final item in resources)
-              ListTile(
-                title: Text(
-                  asString(item['selectionTitle'], asString(item['name'])),
-                ),
-                subtitle: Text(
-                  asString(
-                    item['selectionSubtitle'],
-                    asString(item['language']),
-                  ),
-                ),
-                onTap: () => Navigator.pop(context, item),
-              ),
-          ],
-        ),
+      builder: (context) => ReaderResourcePicker(
+        initial: asMaps(_data['readerResources']),
+        refresh: () async {
+          final rows = await api.loadReaderCatalog(owner);
+          if (!mounted || generation != api.offlineIdentityGeneration) {
+            throw const ApiException('Die Anmeldung hat sich geändert.');
+          }
+          unawaited(cache.write('catalog', readerCatalogMetadata(rows)));
+          return rows;
+        },
       ),
     );
-    if (resource != null) {
+    if (resource != null &&
+        mounted &&
+        generation == api.offlineIdentityGeneration) {
       await _mutate(replace == null ? 'addTab' : 'replaceTabResource', {
         'tileId': tile['id'],
         if (replace != null) 'tabId': replace['id'],

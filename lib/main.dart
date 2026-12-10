@@ -24,6 +24,7 @@ import 'features/reader/offline_resources_screen.dart';
 import 'features/reader/reader_state.dart';
 import 'features/reader/reader_companion.dart';
 import 'features/reader/reader_local_store.dart';
+import 'features/reader/reader_metadata_cache.dart';
 import 'features/reader/reader_controller.dart';
 import 'features/reader/books.dart';
 import 'theme/akribos_theme.dart';
@@ -260,6 +261,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   bool _ready = false, _started = false;
   Object? _error;
   List<Json>? _offlinePackages;
+  List<Json> _offlineCatalog = const [];
   OfflineResourceManager? _offlineManager;
   OfflineResourceStore? _offlinePositionStore;
   Json? _offlinePosition;
@@ -650,6 +652,9 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
       }
       // Authentication can change while encrypted storage is being read. Recheck
       // both the marker and the cookie before presenting any loaded text.
+      final catalog = asMaps(
+        await ReaderMetadataCache(widget.api.origin, owner).read('catalog'),
+      );
       final currentIdentity = await identityStore.read();
       checkSession();
       final currentFingerprint = await widget.api.offlineSessionFingerprint();
@@ -691,6 +696,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
         _offlineFontScale = asInt(identity['fontScale'], 100) / 100;
         _offlineVersePerLine = preferences?['versePerLine'] == true;
         _offlinePackages = packages;
+        _offlineCatalog = catalog;
       });
       _offlineProbe?.cancel();
       _offlineProbe = Timer.periodic(
@@ -1563,6 +1569,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
                       Expanded(
                         child: OfflineReaderScreen(
                           packages: _offlinePackages!,
+                          catalog: _offlineCatalog,
                           eInk: widget.eInk,
                           initialResourceId:
                               _offlinePosition?['resourceId'] as String?,

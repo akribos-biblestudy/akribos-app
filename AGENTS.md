@@ -292,3 +292,7 @@ two-row toolbar or plus button. Device checks cover keyboard/selection/back gest
 dark/light/E-Ink, lists, tables, footnotes, undo and conflicts. iOS device acceptance
 remains separate from Linux checks. The retained native source/reader widgets are
 not a second writer for an active web document.
+
+Der lokale Werkkatalog enthält ausschließlich Anzeige-Metadaten. Nach Server
+und Konto getrennt speichern und nach Offline-Identitätsprüfung anzeigen.
+Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.

@@ -227,3 +227,11 @@ Reader-Workspace-Auflösung, Browser-Tab-Initialisierung, Analytics und Webnavig
 sind für diese Route ausgeschaltet. Theme/Schriftgröße/E-Ink sind reine Anzeigeparameter.
 Native Navigation wartet auf Flush und Entwurfssicherung; Metadaten-/Anlagenänderungen
 reservieren zuvor die Web-Speicherqueue und geben die neue Revision zurück.
+
+Die native Werkauswahl zeigt die zuletzt empfangenen Werkmetadaten sofort und
+aktualisiert sie aus dem Bootstrap im Hintergrund. Die Reihenfolge innerhalb der
+Werkgruppen stammt vom Server. Gespeicherte Metadaten sind verschlüsselt nach
+Origin und Konto getrennt und offline nach bestätigter lokaler Identität sichtbar.
+Nur tatsächlich heruntergeladene und für die Offline-Lesung zugelassene Pakete
+lassen sich offline öffnen. Online prüft der Server die aktuellen Leserechte
+beim Öffnen eines Werks.
