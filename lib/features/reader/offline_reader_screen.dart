@@ -10,6 +10,7 @@ import 'books.dart';
 import 'offline_lexicon_search.dart';
 import 'passage_picker.dart';
 import 'reader_resource_picker.dart';
+import 'reading_scroll.dart';
 import 'verse_text.dart';
 
 /// Read-only view of packages already validated and loaded by the caller.
@@ -25,6 +26,8 @@ class OfflineReaderScreen extends StatefulWidget {
     this.fontScale = 1,
     this.versePerLine = false,
     this.onPositionChanged,
+    this.focusedReading = false,
+    this.onReadingFocusChanged,
   });
 
   final List<Json> packages, catalog;
@@ -32,7 +35,8 @@ class OfflineReaderScreen extends StatefulWidget {
   final String? initialResourceId;
   final Json? initialReference;
   final double fontScale;
-  final bool versePerLine;
+  final bool versePerLine, focusedReading;
+  final ValueChanged<bool>? onReadingFocusChanged;
   final void Function(String resourceId, Json reference)? onPositionChanged;
 
   @override
@@ -558,7 +562,9 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
         scaffoldBackgroundColor: widget.eInk ? Colors.white : null,
       ),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Offline lesen')),
+        appBar: widget.focusedReading
+            ? null
+            : AppBar(title: const Text('Offline lesen')),
         body: _packages.isEmpty
             ? const Center(child: Text('Keine Offline-Werke verfügbar.'))
             : Column(
@@ -567,28 +573,31 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Column(
                       children: [
-                        DropdownButtonFormField<String>(
-                          key: ValueKey(asString(resource['id'])),
-                          initialValue: asString(resource['id']),
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Werk'),
-                          items: [
-                            for (final p in _packages)
-                              DropdownMenuItem(
-                                value: asString(asMap(p['resource'])['id']),
-                                child: Text(
-                                  asString(asMap(p['resource'])['name']),
-                                  overflow: TextOverflow.ellipsis,
+                        if (!widget.focusedReading)
+                          DropdownButtonFormField<String>(
+                            key: ValueKey(asString(resource['id'])),
+                            initialValue: asString(resource['id']),
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Werk',
+                            ),
+                            items: [
+                              for (final p in _packages)
+                                DropdownMenuItem(
+                                  value: asString(asMap(p['resource'])['id']),
+                                  child: Text(
+                                    asString(asMap(p['resource'])['name']),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
+                            ],
+                            onChanged: (id) => _selectPackage(
+                              _packages.firstWhere(
+                                (p) => asMap(p['resource'])['id'] == id,
                               ),
-                          ],
-                          onChanged: (id) => _selectPackage(
-                            _packages.firstWhere(
-                              (p) => asMap(p['resource'])['id'] == id,
                             ),
                           ),
-                        ),
-                        if (widget.catalog.isNotEmpty)
+                        if (!widget.focusedReading && widget.catalog.isNotEmpty)
                           TextButton(
                             onPressed: _showCatalog,
                             child: const Text('Alle Werke anzeigen'),
@@ -597,7 +606,11 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
                           SizedBox(
                             width: double.infinity,
                             child: OutlinedButton.icon(
-                              onPressed: _pickPassage,
+                              onPressed: widget.focusedReading
+                                  ? () => widget.onReadingFocusChanged?.call(
+                                      false,
+                                    )
+                                  : _pickPassage,
                               icon: const Icon(Icons.menu_book_outlined),
                               label: Text(
                                 'Buch und Kapitel · ${referenceLabel(reference)}',
@@ -627,29 +640,34 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
                               'Dieses Werk enthält keine Offline-Kapitel.',
                             ),
                           )
-                        : CustomScrollView(
-                            key: _viewport,
-                            controller: _scroll,
-                            center: _center,
-                            slivers: [
-                              SliverList.builder(
-                                itemCount: _anchor,
-                                itemBuilder: (context, i) => _buildChapter(
-                                  _anchor - i - 1,
-                                  resource,
-                                  scaler,
+                        : ReadingScroll(
+                            onFocusChanged: resource['kind'] == 'bible'
+                                ? widget.onReadingFocusChanged
+                                : null,
+                            child: CustomScrollView(
+                              key: _viewport,
+                              controller: _scroll,
+                              center: _center,
+                              slivers: [
+                                SliverList.builder(
+                                  itemCount: _anchor,
+                                  itemBuilder: (context, i) => _buildChapter(
+                                    _anchor - i - 1,
+                                    resource,
+                                    scaler,
+                                  ),
                                 ),
-                              ),
-                              SliverList.builder(
-                                key: _center,
-                                itemCount: _chapters.length - _anchor,
-                                itemBuilder: (context, i) => _buildChapter(
-                                  _anchor + i,
-                                  resource,
-                                  scaler,
+                                SliverList.builder(
+                                  key: _center,
+                                  itemCount: _chapters.length - _anchor,
+                                  itemBuilder: (context, i) => _buildChapter(
+                                    _anchor + i,
+                                    resource,
+                                    scaler,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                   ),
                 ],

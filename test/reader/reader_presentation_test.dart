@@ -37,6 +37,47 @@ void main() {
         ))
         .load();
   });
+  testWidgets('a Bible drag hides menus and the header restores them', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final api = _PresentationApi(readerFixture());
+    addTearDown(api.dispose);
+    await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+    await tester.pumpAndSettle();
+    final scroll = find.byType(CustomScrollView);
+    final controller = tester.widget<CustomScrollView>(scroll).controller;
+    final menus = find.byTooltip('Tab-Einstellungen');
+    expect(menus, findsOneWidget);
+    expect(find.text('Suchen'), findsOneWidget);
+
+    await tester.drag(scroll, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    expect(menus, findsNothing);
+    expect(find.text('Suchen'), findsNothing);
+    expect(
+      tester.widget<CustomScrollView>(scroll).controller,
+      same(controller),
+    );
+
+    await tester.tap(find.textContaining(RegExp(r'^Bibel 0 · Joh1,[0-9]+$')));
+    await tester.pumpAndSettle();
+    expect(menus, findsOneWidget);
+    expect(find.text('Suchen'), findsOneWidget);
+
+    await tester.drag(scroll, const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(menus, findsNothing);
+    await tester.drag(scroll, const Offset(0, 140));
+    await tester.pumpAndSettle();
+    expect(menus, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final direction in TextDirection.values) {
     testWidgets('marker joins spaces and wraps using actual $direction glyphs', (
       tester,
@@ -265,6 +306,9 @@ void main() {
       final moved = await api.localStore.read();
       expect(asInt(controller.reference['verse']), greaterThan(16));
       final currentVerse = '${controller.reference['verse']}';
+      await tester.tap(find.text('Bibel 0 · Joh1,$currentVerse'));
+      await tester.pumpAndSettle();
+
       await changePresentation('Versweise');
       final current = find.byWidgetPredicate(
         (w) => w is VerseText && w.verseNumber == currentVerse,

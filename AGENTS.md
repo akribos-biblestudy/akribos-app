@@ -296,3 +296,8 @@ not a second writer for an active web document.
 Der lokale Werkkatalog enthält ausschließlich Anzeige-Metadaten. Nach Server
 und Konto getrennt speichern und nach Offline-Identitätsprüfung anzeigen.
 Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
+
+Die Vollbild-Leseansicht reagiert ausschließlich auf vertikale Nutzergesten im
+Bibeltext. Positionsnachführung, programmatische Sprünge, Tabwechsel und
+Scrollen in der Notizenspalte lösen sie nicht aus. Beim Ein-/Ausblenden der
+Leisten bleibt der Reader-Viewport mit demselben Scrollcontroller eingebunden.

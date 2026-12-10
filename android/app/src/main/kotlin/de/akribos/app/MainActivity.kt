@@ -1,6 +1,10 @@
 package de.akribos.app
 
 import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -10,8 +14,50 @@ import io.flutter.plugin.common.MethodChannel
 import java.net.URI
 
 class MainActivity : FlutterActivity() {
+    private var focusedReading = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && focusedReading) applyReadingSystemUi()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyReadingSystemUi() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val controller = window.insetsController ?: return
+            val bars = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
+            if (focusedReading) {
+                controller.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(bars)
+            } else {
+                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
+                controller.show(bars)
+            }
+        } else {
+            val flags = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            val decor = window.decorView
+            decor.systemUiVisibility = if (focusedReading) {
+                decor.systemUiVisibility or flags
+            } else {
+                decor.systemUiVisibility and flags.inv()
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.akribos.app/reading")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setFocused") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                focusedReading = call.arguments == true
+                applyReadingSystemUi()
+                result.success(null)
+            }
         val storeUpdates = StoreUpdates(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.akribos.app/updates")
             .setMethodCallHandler { call, result ->
