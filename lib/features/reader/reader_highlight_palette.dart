@@ -15,8 +15,8 @@ class ReaderHighlightPaletteLayout extends SingleChildLayoutDelegate {
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final gutter = math.min(56.0, constraints.maxWidth * .14);
-    final width = math.min(344.0, constraints.maxWidth - 2 * gutter);
+    final gutter = math.min(40.0, constraints.maxWidth * .085);
+    final width = math.min(420.0, constraints.maxWidth - 2 * gutter);
     final above = verse.top - 2 * _gap;
     final below = constraints.maxHeight - verse.bottom - 2 * _gap;
     // A very tall verse can fill the viewport. Keep the palette available at
@@ -54,8 +54,6 @@ class ReaderHighlightPalette extends StatelessWidget {
     required this.marks,
     required this.activeStyleId,
     required this.onChoose,
-    this.canRemove = false,
-    this.onRemove,
     this.onLogin,
   });
 
@@ -64,8 +62,7 @@ class ReaderHighlightPalette extends StatelessWidget {
   final List<Json> styles, marks;
   final String? activeStyleId;
   final ValueChanged<String>? onChoose;
-  final bool canRemove;
-  final VoidCallback? onRemove, onLogin;
+  final VoidCallback? onLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -103,113 +100,73 @@ class ReaderHighlightPalette extends StatelessWidget {
     final active = styles
         .where((style) => style['id'] == activeStyleId)
         .firstOrNull;
-    final otherMarks = marks
-        .where(
-          (mark) =>
-              mark['resourceId'] != null ||
-              active == null ||
-              mark['styleId'] != activeStyleId,
-        )
-        .map(
-          (mark) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _namedColor(context, mark, size: 14),
-          ),
-        );
-    final showMarksFirst = selectionCount == 1 && active == null;
-    return Row(
-      children: [
-        if (canRemove)
-          IconButton(
-            tooltip: 'Versmarkierung entfernen',
-            onPressed: onRemove,
-            icon: const Icon(Icons.format_color_reset_outlined),
-          ),
-        Expanded(
-          child: SingleChildScrollView(
-            key: ValueKey(activeStyleId),
-            scrollDirection: Axis.horizontal,
-            primary: false,
-            child: Row(
-              children: [
-                if (selectionCount > 1)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text('$selectionCount Verse'),
-                  ),
-                if (active != null)
-                  _colorButton(context, active, selected: true),
-                if (showMarksFirst) ...otherMarks,
-                if (styles.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Text('Keine Markierungsfarben vorhanden.'),
-                  ),
-                for (final style in styles)
-                  if (style != active) _colorButton(context, style),
-                if (!showMarksFirst) ...otherMarks,
-              ],
+    final labels = (active == null ? marks : [active]).map((mark) {
+      final name = asString(mark['name'], 'Markierung');
+      return mark['resourceId'] == null ? name : '$name (Teilbereich)';
+    }).toSet();
+    final caption = labels.join(', ');
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final captionWidth = math.min(112.0, constraints.maxWidth * .35);
+        return Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                primary: false,
+                child: Row(
+                  children: [
+                    if (selectionCount > 1)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('$selectionCount Verse'),
+                      ),
+                    if (styles.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('Keine Markierungsfarben vorhanden.'),
+                      ),
+                    for (final style in styles)
+                      Semantics(
+                        selected: style['id'] == activeStyleId,
+                        child: IconButton(
+                          tooltip: asString(style['name'], 'Markieren'),
+                          onPressed: onChoose == null
+                              ? null
+                              : () => onChoose!(asString(style['id'])),
+                          icon: _swatch(
+                            context,
+                            style,
+                            selected: style['id'] == activeStyleId,
+                          ),
+                        ),
+                      ),
+                    // Keep the same scroll extent when a caption is added or
+                    // removed, including when the last color is at the edge.
+                    if (caption.isEmpty) SizedBox(width: captionWidth),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _colorButton(
-    BuildContext context,
-    Json style, {
-    bool selected = false,
-  }) {
-    final name = asString(style['name'], 'Markieren');
-    final choose = onChoose;
-    final onPressed = choose == null
-        ? null
-        : () => choose(asString(style['id']));
-    if (!selected) {
-      return IconButton(
-        tooltip: name,
-        onPressed: onPressed,
-        icon: _swatch(context, style),
-      );
-    }
-    return Semantics(
-      selected: true,
-      child: Tooltip(
-        message: name,
-        child: TextButton(
-          onPressed: onPressed,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: const Size(48, 48),
-          ),
-          child: _namedColor(context, style, selected: true),
-        ),
-      ),
-    );
-  }
-
-  Widget _namedColor(
-    BuildContext context,
-    Json style, {
-    double size = 27,
-    bool selected = false,
-  }) {
-    final name = asString(style['name'], 'Markierung');
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _swatch(context, style, size: size, selected: selected),
-        const SizedBox(width: 6),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 120),
-          child: Text(
-            style['resourceId'] != null ? '$name (Teilbereich)' : name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+            if (caption.isNotEmpty)
+              SizedBox(
+                width: captionWidth,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Tooltip(
+                    message: 'Markierung „$caption“',
+                    child: Text(
+                      caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 

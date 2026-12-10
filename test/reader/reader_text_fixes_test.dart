@@ -187,8 +187,9 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         Future<({List<List<int>> columns, Rect line})> paintMark(
-          bool selected,
-        ) async {
+          bool selected, {
+          bool marked = true,
+        }) async {
           await tester.pumpWidget(
             MaterialApp(
               theme: buildAkribosTheme(
@@ -202,14 +203,16 @@ void main() {
                   verseNumber: '12',
                   selectable: false,
                   selected: selected,
-                  highlights: const [
-                    {
-                      'start': 0,
-                      'end': 100000,
-                      'color': '#FFF1C6',
-                      'wholeVerse': true,
-                    },
-                  ],
+                  highlights: marked
+                      ? const [
+                          {
+                            'start': 0,
+                            'end': 100000,
+                            'color': '#FFF1C6',
+                            'wholeVerse': true,
+                          },
+                        ]
+                      : const [],
                 ),
               ),
             ),
@@ -238,6 +241,13 @@ void main() {
             final rgba = (await image.toByteData(
               format: ui.ImageByteFormat.rawRgba,
             ))!;
+            if (!marked) {
+              for (var offset = 0; offset < rgba.lengthInBytes; offset += 4) {
+                if (rgba.getUint8(offset + 3) <= 110) continue;
+                expect(rgba.getUint8(offset), rgba.getUint8(offset + 1));
+                expect(rgba.getUint8(offset), rgba.getUint8(offset + 2));
+              }
+            }
             final result = List.generate(
               image.width,
               (x) => [
@@ -271,6 +281,16 @@ void main() {
           activePixels += after.length;
         }
         expect(activePixels, greaterThan(restingPixels * 1.3));
+        final pending = await paintMark(true, marked: false);
+        final sample = pending.columns.sublist(start, end);
+        expect(
+          sample.where((column) => column.isEmpty).length,
+          greaterThan(10),
+        );
+        expect(
+          sample.where((column) => column.isNotEmpty).length,
+          greaterThan(10),
+        );
       },
     );
   }

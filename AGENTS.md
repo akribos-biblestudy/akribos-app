@@ -177,11 +177,12 @@ verse and wrapped line. Normal reading and both E-Ink variants use underlines fo
 saved marks. The colored modes adjust lightness for contrast, preserve hue and keep
 neutral swatches, including catalogue grey, achromatic. The selected
 verse thickens its existing underline and extends it from the verse number to the end.
+An unmarked verse gets a neutral dashed selection underline until a color is applied.
 Existing word-range colors are painted on their segment of the same stroke.
 A selection opens the color
 palette centered above or below the most recently selected verse in its pane. A
-single horizontal strip scrolls independently of its leading remove button. That
-button appears only for existing whole-verse marks. The palette displays colors and names, applies whole-verse styles to the selected
+single horizontal strip keeps the configured color order. The selected style's name
+appears beside the strip. Tapping the active whole-verse style clears it. The palette applies whole-verse styles to the selected
 verses and stays open after a successful change. It tracks the verse within the
 viewport without affecting paragraph layout or word indices. The right-hand selection
 toolbar retains collections, notes, sharing and clearing the selection. The separate

@@ -643,7 +643,7 @@ class VerseTextState extends State<VerseText> {
         final selection = VerseMarkerRange(
           _starts[passageIndex],
           offset,
-          highContrast ? colors.onSurface : colors.primary,
+          colors.onSurface,
           strokeSeed: strokeSeed,
         );
         selections[selection] = marks.sublist(firstMark);
@@ -1020,9 +1020,14 @@ class VerseMarkerPainter extends CustomPainter {
     }
     for (final entry in selections.entries) {
       final selection = entry.key;
+      final pending = entry.value.isEmpty;
       final whole = entry.value.where((mark) => mark.wholeVerse).lastOrNull;
       final paint = Paint()
-        ..color = coloredMarks && whole != null
+        ..color = pending
+            ? (darkBackground ? Colors.white : Colors.black).withValues(
+                alpha: highContrast ? 1 : .68,
+              )
+            : coloredMarks && whole != null
             ? _underlineColor(whole.color)
             : selection.color;
       final partials = [
@@ -1036,8 +1041,26 @@ class VerseMarkerPainter extends CustomPainter {
         final path = _underlinePath(
           rect,
           seed: selection.strokeSeed ^ (line * 0x45d9f3b),
-          thickness: thickness + 1.35,
+          thickness: pending ? 1.8 : thickness + 1.35,
         );
+        if (pending) {
+          final dashes = Path();
+          for (var x = rect.left; x < rect.right; x += 10) {
+            dashes.addRect(
+              Rect.fromLTRB(
+                x,
+                rect.top,
+                math.min(x + 6, rect.right),
+                rect.bottom + 3,
+              ),
+            );
+          }
+          canvas.save();
+          canvas.clipPath(dashes, doAntiAlias: false);
+          canvas.drawPath(path, paint);
+          canvas.restore();
+          continue;
+        }
         canvas.drawPath(path, paint);
         // Existing word-range colors occupy their segment of the same stroke.
         for (final (bounds, color) in partials) {

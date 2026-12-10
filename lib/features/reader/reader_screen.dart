@@ -3167,9 +3167,10 @@ class _ChapterPaneState extends State<_ChapterPane> {
       styles: selection.styles,
       marks: marks.values.toList(),
       activeStyleId: activeStyle,
-      onChoose: action == null ? null : (id) => action('highlight:$id'),
-      canRemove: wholeStyles.any((styles) => styles.isNotEmpty),
-      onRemove: action == null ? null : () => action('removeHighlight'),
+      onChoose: action == null
+          ? null
+          : (id) =>
+                action(id == activeStyle ? 'removeHighlight' : 'highlight:$id'),
       onLogin: selection.onLogin,
     );
   }

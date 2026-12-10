@@ -68,9 +68,9 @@ keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 
 Langes Drücken wählt einen Vers; weitere Berührungen fügen Verse hinzu oder entfernen sie aus
 der Auswahl. Über oder unter dem zuletzt ausgewählten Vers öffnet sich die
-Markierungspalette als waagerecht wischbare Zeile. Die aktive Farbe steht mit ihrem
-Namen vorne, und bei einer Versmarkierung bleibt der Löschknopf links stehen. Eine
-neue Farbe wird direkt für die Auswahl übernommen. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
+Markierungspalette als waagerecht wischbare Zeile. Die Farben behalten ihre Reihenfolge.
+Der Name der aktiven Markierung steht daneben. Ein erneuter Tipp auf die aktive
+Farbe entfernt die Markierung. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
 Teilen und das Aufheben der Auswahl. Die Versnummer bietet im Versmenü zusätzlich einen
 zugänglichen Einstieg in die Auswahl. Notizen verknüpfen die gewählten Stellen einzeln.
 Ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
@@ -135,7 +135,8 @@ weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
 Farb-E-Ink ergänzt kontrastreiche Akzente und farbige Tabgruppen. In allen Lesemodi
 erscheinen Markierungen als Unterstriche. Schwung und Neigung variieren je Vers und
 Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen wird der vorhandene Strich dicker
-und reicht von der Versnummer bis zum Versende. Den Markierungsnamen zeigt die Palette
+und reicht von der Versnummer bis zum Versende. Bei einem unmarkierten Vers zeigt
+ein neutraler gestrichelter Strich die Auswahl. Den Markierungsnamen zeigt die Palette
 am Vers. Die Geräteauswahl bleibt lokal.
 
 Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
