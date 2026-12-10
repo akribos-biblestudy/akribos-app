@@ -15,7 +15,14 @@ Future<List<int>> _encodePackage(
   List<int> keyBytes,
   List<int> aad,
 ) => Isolate.run(() async {
-  final bytes = utf8.encode(jsonEncode(package));
+  return _encryptPackage(utf8.encode(jsonEncode(package)), keyBytes, aad);
+});
+
+Future<List<int>> _encryptPackage(
+  List<int> bytes,
+  List<int> keyBytes,
+  List<int> aad,
+) async {
   if (bytes.length > OfflineResourceStore.maxPackageBytes) {
     throw const FormatException('Offline package too large');
   }
@@ -32,14 +39,97 @@ Future<List<int>> _encodePackage(
       'mac': base64Encode(box.mac.bytes),
     }),
   );
-});
+}
 
-Future<Json> _decodePackage(
-  List<int> encoded,
+Future<({Json resource, List<int> envelope})> _prepareDownload(
+  TransferableTypedData data,
+  String id,
+  String kind,
+  String? userId,
   List<int> keyBytes,
   List<int> aad,
 ) => Isolate.run(() async {
-  final envelope = asMap(jsonDecode(utf8.decode(encoded)));
+  final bytes = data.materialize().asUint8List();
+  final resource = _validateDownload(bytes, id, kind, userId);
+  return (
+    resource: resource,
+    envelope: await _encryptPackage(bytes, keyBytes, aad),
+  );
+});
+
+Json _validateDownload(
+  List<int> bytes,
+  String id,
+  String kind,
+  String? userId,
+) {
+  if (bytes.length > OfflineResourceStore.maxPackageBytes) {
+    throw const FormatException('Offline package too large');
+  }
+  final raw = jsonDecode(utf8.decode(bytes));
+  if (raw is! Map) throw const FormatException('Invalid offline package');
+  final package = asMap(raw);
+  if (!package.containsKey('owner') || package['owner'] != userId) {
+    throw const ApiException(
+      'Die Offline-Antwort gehört nicht zum aktuellen Konto.',
+    );
+  }
+  final resource = package['resource'];
+  if (resource is! Map || resource['id'] != id || resource['kind'] != kind) {
+    throw const FormatException('Invalid offline package');
+  }
+  if (kind == 'lexicon') {
+    final entries = package['entries'];
+    final strongs = <String>{};
+    final strongPattern = RegExp(r'^[GH][0-9]+$');
+    if (package['version'] != 2 ||
+        entries is! List ||
+        entries.any((entry) {
+          if (entry is! Map ||
+              entry['strong'] is! String ||
+              !strongPattern.hasMatch(entry['strong'] as String) ||
+              !strongs.add(entry['strong'] as String) ||
+              !['grc', 'hbo'].contains(entry['language']) ||
+              entry['lemma'] is! String ||
+              entry['seeAlso'] is! List ||
+              (entry['seeAlso'] as List).any((item) => item is! String)) {
+            return true;
+          }
+          for (final key in [
+            'transliteration',
+            'pronunciation',
+            'definitionHtml',
+            'derivationHtml',
+            'kjvDefinitionHtml',
+          ]) {
+            if (entry[key] != null && entry[key] is! String) return true;
+          }
+          return entry['germanTranslation'] != null &&
+              entry['germanTranslation'] is! Map;
+        })) {
+      throw const FormatException('Invalid offline lexicon package');
+    }
+  } else if (package['version'] != 1 ||
+      package['chapters'] is! List ||
+      (package['chapters'] as List).any(
+        (chapter) => chapter is! Map || chapter['resourceId'] != id,
+      )) {
+    throw const FormatException('Invalid offline package');
+  }
+  return asMap(resource);
+}
+
+Future<Json> _decodePackage(
+  TransferableTypedData encoded,
+  List<int> keyBytes,
+  List<int> aad,
+  String id,
+  String? userId,
+  bool metadataOnly,
+) => Isolate.run(() async {
+  final envelope = asMap(
+    jsonDecode(utf8.decode(encoded.materialize().asUint8List())),
+  );
   if (envelope['version'] != 1) {
     throw const FormatException('Invalid offline envelope');
   }
@@ -56,7 +146,17 @@ Future<Json> _decodePackage(
   if (plaintext.length > OfflineResourceStore.maxPackageBytes) {
     throw const FormatException('Offline package too large');
   }
-  return asMap(jsonDecode(utf8.decode(plaintext)));
+  final package = asMap(jsonDecode(utf8.decode(plaintext)));
+  final resource = asMap(package['resource']);
+  final supported =
+      (package['version'] == 1 && package['chapters'] is List) ||
+      (package['version'] == 2 &&
+          resource['kind'] == 'lexicon' &&
+          package['entries'] is List);
+  if (!supported || package['owner'] != userId || resource['id'] != id) {
+    throw const FormatException('Invalid offline package');
+  }
+  return metadataOnly ? resource : package;
 });
 
 /// Encrypted packages are scoped to one server and one account (or the guest).
@@ -196,27 +296,54 @@ class OfflineResourceStore {
     }
   }
 
-  Future<void> write(
-    Json package, {
-    void Function()? validate,
+  Future<void> write(Json package, {void Function()? validate}) => _serial(
+    () async {
+      validate?.call();
+      final resource = asMap(package['resource']);
+      final id = asString(resource['id']);
+      final supported =
+          (package['version'] == 1 && package['chapters'] is List) ||
+          (package['version'] == 2 &&
+              resource['kind'] == 'lexicon' &&
+              package['entries'] is List);
+      if (!supported || package['owner'] != userId || id.isEmpty) {
+        throw const FormatException('Invalid offline package');
+      }
+      final key = (await _key(create: true))!;
+      final keyBytes = await key.extractBytes();
+      final aad = utf8.encode('$_scope\n$id');
+      // JSON serialization, encryption and base64 can take seconds for a large
+      // Bible. Keep that work off the UI isolate while retaining the envelope.
+      final envelope = await _encodePackage(package, keyBytes, aad);
+      await _persistPackage(id, envelope, validate);
+    },
+  );
+
+  Future<Json> writeDownload(
+    String id,
+    String kind,
+    TransferableTypedData data, {
+    required void Function() validate,
   }) => _serial(() async {
-    validate?.call();
-    final resource = asMap(package['resource']);
-    final id = asString(resource['id']);
-    final supported =
-        (package['version'] == 1 && package['chapters'] is List) ||
-        (package['version'] == 2 &&
-            resource['kind'] == 'lexicon' &&
-            package['entries'] is List);
-    if (!supported || package['owner'] != userId || id.isEmpty) {
-      throw const FormatException('Invalid offline package');
-    }
+    validate();
     final key = (await _key(create: true))!;
-    final keyBytes = await key.extractBytes();
-    final aad = utf8.encode('$_scope\n$id');
-    // JSON serialization, encryption and base64 can take seconds for a large
-    // Bible. Keep that work off the UI isolate while retaining the envelope.
-    final envelope = await _encodePackage(package, keyBytes, aad);
+    final result = await _prepareDownload(
+      data,
+      id,
+      kind,
+      userId,
+      await key.extractBytes(),
+      utf8.encode('$_scope\n$id'),
+    );
+    await _persistPackage(id, result.envelope, validate);
+    return result.resource;
+  });
+
+  Future<void> _persistPackage(
+    String id,
+    List<int> envelope,
+    void Function()? validate,
+  ) async {
     validate?.call();
     final file = await _file(id);
     final random = Random.secure();
@@ -260,31 +387,33 @@ class OfflineResourceStore {
     } finally {
       if (await temp.exists()) await temp.delete();
     }
-  });
+  }
 
-  Future<Json?> read(String id) => _serial(() async {
-    final file = await _file(id);
-    if (!await file.exists()) return null;
-    if (await file.length() > (maxPackageBytes * 4 ~/ 3) + 1024) {
-      throw const FormatException('Offline package too large');
-    }
-    final key = await _key();
-    if (key == null) throw const FormatException('Offline key missing');
-    final encoded = await file.readAsBytes();
-    final keyBytes = await key.extractBytes();
-    final aad = utf8.encode('$_scope\n$id');
-    final package = await _decodePackage(encoded, keyBytes, aad);
-    final resource = asMap(package['resource']);
-    final supported =
-        (package['version'] == 1 && package['chapters'] is List) ||
-        (package['version'] == 2 &&
-            resource['kind'] == 'lexicon' &&
-            package['entries'] is List);
-    if (!supported || package['owner'] != userId || resource['id'] != id) {
-      throw const FormatException('Invalid offline package');
-    }
-    return package;
-  });
+  Future<Json?> read(String id) => _read(id, metadataOnly: false);
+
+  Future<Json?> readResource(String id) => _read(id, metadataOnly: true);
+
+  Future<Json?> _read(String id, {required bool metadataOnly}) =>
+      _serial(() async {
+        final file = await _file(id);
+        if (!await file.exists()) return null;
+        if (await file.length() > (maxPackageBytes * 4 ~/ 3) + 1024) {
+          throw const FormatException('Offline package too large');
+        }
+        final key = await _key();
+        if (key == null) throw const FormatException('Offline key missing');
+        final encoded = await file.readAsBytes();
+        final keyBytes = await key.extractBytes();
+        final aad = utf8.encode('$_scope\n$id');
+        return _decodePackage(
+          TransferableTypedData.fromList([encoded]),
+          keyBytes,
+          aad,
+          id,
+          userId,
+          metadataOnly,
+        );
+      });
 
   Future<void> remove(String id, {void Function()? validate}) => _serial(
     () async {

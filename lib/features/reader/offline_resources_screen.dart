@@ -26,7 +26,9 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
   bool _loading = true;
   bool _busy = false;
   final Set<String> _selected = {};
-  String? _progress;
+  String? _downloadTitle;
+  String? _downloadStatus;
+  double? _downloadFraction;
   Object? _error;
   int _generation = 0;
 
@@ -45,7 +47,7 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
       _error = null;
       _busy = false;
       _selected.clear();
-      _progress = null;
+      _clearDownloadProgress();
       _refresh();
     }
   }
@@ -53,8 +55,8 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
   Future<Map<String, Json>> _readSaved(OfflineResourceManager manager) async {
     final result = <String, Json>{};
     for (final id in await manager.store.ids()) {
-      final package = await manager.store.read(id);
-      if (package != null) result[id] = asMap(package['resource']);
+      final resource = await manager.store.readResource(id);
+      if (resource != null) result[id] = resource;
     }
     return result;
   }
@@ -72,19 +74,19 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
       _loading = true;
       _error = null;
     });
-    Map<String, Json> saved = {};
+    var savedIds = <String>[];
     var reconciled = false;
     try {
       if (!_identityValid(manager)) {
         throw const ApiException('Das Konto hat sich geändert.');
       }
-      saved = await _readSaved(manager);
+      savedIds = await manager.store.ids();
       final available = await manager.reconcile();
       reconciled = true;
       final verifiedSaved = await _readSaved(manager);
       if (!_current(generation)) return;
-      if (saved.length != verifiedSaved.length ||
-          saved.keys.any((id) => !verifiedSaved.containsKey(id))) {
+      if (savedIds.length != verifiedSaved.length ||
+          savedIds.any((id) => !verifiedSaved.containsKey(id))) {
         widget.onChanged?.call();
       }
       setState(() {
@@ -110,8 +112,8 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
       }
       if (!_current(generation)) return;
       if (reconciled ||
-          saved.length != after.length ||
-          saved.keys.any((id) => !after.containsKey(id))) {
+          savedIds.length != after.length ||
+          savedIds.any((id) => !after.containsKey(id))) {
         widget.onChanged?.call();
       }
       setState(() {
@@ -142,16 +144,23 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
       _error = null;
     });
     try {
+      Json? downloaded;
       if (remove) {
         await manager.remove(id);
       } else {
-        await manager.download(id);
+        downloaded = await _download(manager, id, generation);
       }
-      final saved = await _readSaved(manager);
       if (!_current(generation)) return;
+      if (!_identityValid(manager)) {
+        throw const ApiException('Das Konto hat sich geändert.');
+      }
       setState(() {
-        _saved = saved;
-        if (!remove) _selected.remove(id);
+        if (downloaded == null) {
+          _saved.remove(id);
+        } else {
+          _saved[id] = downloaded;
+          _selected.remove(id);
+        }
       });
       widget.onChanged?.call();
     } catch (error) {
@@ -166,7 +175,12 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
         });
       }
     } finally {
-      if (_current(generation)) setState(() => _busy = false);
+      if (_current(generation)) {
+        setState(() {
+          _clearDownloadProgress();
+          _busy = false;
+        });
+      }
     }
   }
 
@@ -188,17 +202,18 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
             .where((item) => item['id'] == id)
             .firstOrNull;
         if (resource == null) continue;
-        final title = asString(
-          resource['selectionTitle'],
-          asString(resource['name'], id),
-        );
-        setState(() => _progress = '${i + 1} / ${ids.length}: $title');
+        final title = _resourceTitle(resource, id);
         try {
-          await manager.download(id);
+          final downloaded = await _download(
+            manager,
+            id,
+            generation,
+            position: '${i + 1} von ${ids.length}',
+          );
           if (!_current(generation)) return;
           if (!_identityValid(manager)) break;
           setState(() {
-            _saved[id] = resource;
+            _saved[id] = downloaded;
             _selected.remove(id);
           });
           widget.onChanged?.call();
@@ -218,11 +233,75 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
             _saved = {};
             _selected.clear();
           }
-          _progress = null;
+          _clearDownloadProgress();
           _busy = false;
         });
       }
     }
+  }
+
+  String _resourceTitle(Json resource, String id) =>
+      asString(resource['selectionTitle'], asString(resource['name'], id));
+
+  void _clearDownloadProgress() {
+    _downloadTitle = null;
+    _downloadStatus = null;
+    _downloadFraction = null;
+  }
+
+  Future<Json> _download(
+    OfflineResourceManager manager,
+    String id,
+    int generation, {
+    String? position,
+  }) {
+    final title = _resourceTitle(
+      _available.firstWhere((resource) => resource['id'] == id),
+      id,
+    );
+    final updates = Stopwatch()..start();
+    var lastReceived = 0;
+    setState(() {
+      _downloadTitle = position == null ? title : '$position · $title';
+      _downloadStatus = 'Freigabe wird geprüft';
+      _downloadFraction = null;
+    });
+    return manager.download(
+      id,
+      onProgress: (received, total) {
+        if (!_current(generation) || !_identityValid(manager)) return;
+        if (lastReceived != 0 &&
+            received != total &&
+            updates.elapsedMilliseconds < 100) {
+          return;
+        }
+        lastReceived = received;
+        updates.reset();
+        setState(() {
+          final fraction = total == null ? null : received / total;
+          _downloadFraction = fraction;
+          _downloadStatus = fraction == null
+              ? received == 0
+                    ? 'Download startet'
+                    : '${_formatReceived(received)} empfangen'
+              : '${(fraction * 100).floor()} % empfangen';
+        });
+      },
+      onSaving: () {
+        if (!_current(generation) || !_identityValid(manager)) return;
+        setState(() {
+          if (_downloadFraction != null) _downloadFraction = 1;
+          _downloadStatus = 'Werk wird geprüft und gespeichert';
+        });
+      },
+    );
+  }
+
+  String _formatReceived(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${bytes ~/ 1024} KiB';
+    final value = (bytes / (1024 * 1024)).toStringAsFixed(1);
+    return '${value.replaceAll('.', ',')} MiB';
   }
 
   String _errorMessage(Object error) => error is ApiException
@@ -246,151 +325,187 @@ class _OfflineResourcesScreenState extends State<OfflineResourcesScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Lade freigegebene Werke auf dieses Gerät herunter, um sie ohne Internet zu lesen.',
-              ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: _loading || _busy ? null : _refresh,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Freigaben aktualisieren'),
-                ),
-              ),
-              if (widget.onReadOffline != null) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    onPressed: !_loading && !_busy && _saved.isNotEmpty
-                        ? widget.onReadOffline
-                        : null,
-                    icon: const Icon(Icons.menu_book_outlined),
-                    label: const Text('Offline lesen'),
-                  ),
-                ),
-              ],
-              if (downloadable.isNotEmpty) ...[
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Alle verfügbaren Werke auswählen'),
-                  value: downloadable.every(_selected.contains),
-                  onChanged: _loading || _busy
-                      ? null
-                      : (checked) => setState(() {
-                          if (checked == true) {
-                            _selected.addAll(downloadable);
-                          } else {
-                            _selected.clear();
-                          }
-                        }),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    onPressed: _loading || _busy || _selected.isEmpty
-                        ? null
-                        : _downloadSelection,
-                    icon: const Icon(Icons.download_outlined),
-                    label: Text('Auswahl herunterladen (${_selected.length})'),
-                  ),
-                ),
-              ],
-              if (_loading || _busy) ...[
-                const SizedBox(height: 12),
-                const LinearProgressIndicator(),
-                if (_progress != null)
-                  Semantics(liveRegion: true, child: Text(_progress!)),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _errorMessage(_error!),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              ],
-              if (!_loading && resources.isEmpty) ...[
-                const SizedBox(height: 20),
-                Text(
-                  _error == null
-                      ? 'Zurzeit sind keine Werke für die Offline-Nutzung freigegeben.'
-                      : 'Keine gespeicherten Werke verfügbar.',
-                ),
-              ],
-              for (final entry in resources.entries) ...[
-                const SizedBox(height: 12),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!_saved.containsKey(entry.key) &&
-                            downloadable.contains(entry.key))
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              asString(
-                                entry.value['selectionTitle'],
-                                asString(entry.value['name'], entry.key),
-                              ),
-                            ),
-                            value: _selected.contains(entry.key),
-                            onChanged: _loading || _busy
-                                ? null
-                                : (checked) => setState(() {
-                                    if (checked == true) {
-                                      _selected.add(entry.key);
-                                    } else {
-                                      _selected.remove(entry.key);
-                                    }
-                                  }),
-                          )
-                        else
-                          Text(
-                            asString(
-                              entry.value['selectionTitle'],
-                              asString(entry.value['name'], entry.key),
-                            ),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _saved.containsKey(entry.key)
-                              ? 'Auf diesem Gerät gespeichert'
-                              : 'Zum Download verfügbar',
+              if (_downloadTitle != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _downloadTitle!,
+                        style: Theme.of(context).textTheme.titleSmall,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      if (_downloadFraction case final fraction?) ...[
+                        LinearProgressIndicator(
+                          value: fraction,
+                          semanticsLabel: 'Downloadfortschritt',
                         ),
-                        const SizedBox(height: 8),
-                        if (_saved.containsKey(entry.key))
-                          OutlinedButton.icon(
-                            onPressed: _loading || _busy
-                                ? null
-                                : () => _change(entry.key, remove: true),
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Entfernen'),
-                          )
-                        else
-                          FilledButton.tonalIcon(
-                            onPressed: _loading || _busy
-                                ? null
-                                : () => _change(entry.key, remove: false),
-                            icon: const Icon(Icons.download_outlined),
-                            label: const Text('Herunterladen'),
-                          ),
+                        const SizedBox(height: 4),
                       ],
-                    ),
+                      Text(
+                        _downloadStatus!,
+                        key: const ValueKey('offline-download-status'),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const Text(
+                      'Lade freigegebene Werke auf dieses Gerät herunter, um sie ohne Internet zu lesen.',
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _loading || _busy ? null : _refresh,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Freigaben aktualisieren'),
+                      ),
+                    ),
+                    if (widget.onReadOffline != null) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.icon(
+                          onPressed: !_loading && !_busy && _saved.isNotEmpty
+                              ? widget.onReadOffline
+                              : null,
+                          icon: const Icon(Icons.menu_book_outlined),
+                          label: const Text('Offline lesen'),
+                        ),
+                      ),
+                    ],
+                    if (downloadable.isNotEmpty) ...[
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Alle verfügbaren Werke auswählen'),
+                        value: downloadable.every(_selected.contains),
+                        onChanged: _loading || _busy
+                            ? null
+                            : (checked) => setState(() {
+                                if (checked == true) {
+                                  _selected.addAll(downloadable);
+                                } else {
+                                  _selected.clear();
+                                }
+                              }),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.icon(
+                          onPressed: _loading || _busy || _selected.isEmpty
+                              ? null
+                              : _downloadSelection,
+                          icon: const Icon(Icons.download_outlined),
+                          label: Text(
+                            'Auswahl herunterladen (${_selected.length})',
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_downloadTitle == null && (_loading || _busy)) ...[
+                      const SizedBox(height: 12),
+                      const LinearProgressIndicator(),
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _errorMessage(_error!),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (!_loading && resources.isEmpty) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        _error == null
+                            ? 'Zurzeit sind keine Werke für die Offline-Nutzung freigegeben.'
+                            : 'Keine gespeicherten Werke verfügbar.',
+                      ),
+                    ],
+                    for (final entry in resources.entries) ...[
+                      const SizedBox(height: 12),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (!_saved.containsKey(entry.key) &&
+                                  downloadable.contains(entry.key))
+                                CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    asString(
+                                      entry.value['selectionTitle'],
+                                      asString(entry.value['name'], entry.key),
+                                    ),
+                                  ),
+                                  value: _selected.contains(entry.key),
+                                  onChanged: _loading || _busy
+                                      ? null
+                                      : (checked) => setState(() {
+                                          if (checked == true) {
+                                            _selected.add(entry.key);
+                                          } else {
+                                            _selected.remove(entry.key);
+                                          }
+                                        }),
+                                )
+                              else
+                                Text(
+                                  asString(
+                                    entry.value['selectionTitle'],
+                                    asString(entry.value['name'], entry.key),
+                                  ),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _saved.containsKey(entry.key)
+                                    ? 'Auf diesem Gerät gespeichert'
+                                    : 'Zum Download verfügbar',
+                              ),
+                              const SizedBox(height: 8),
+                              if (_saved.containsKey(entry.key))
+                                OutlinedButton.icon(
+                                  onPressed: _loading || _busy
+                                      ? null
+                                      : () => _change(entry.key, remove: true),
+                                  icon: const Icon(Icons.delete_outline),
+                                  label: const Text('Entfernen'),
+                                )
+                              else
+                                FilledButton.tonalIcon(
+                                  onPressed: _loading || _busy
+                                      ? null
+                                      : () => _change(entry.key, remove: false),
+                                  icon: const Icon(Icons.download_outlined),
+                                  label: const Text('Herunterladen'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),

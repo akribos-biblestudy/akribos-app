@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:akribos_app/core/api_client.dart';
 import 'package:akribos_app/features/reader/offline_resource_manager.dart';
@@ -11,6 +13,17 @@ class FakeApi extends AppApi {
   FakeApi({String origin = 'https://example.test'}) : super(server: origin);
   Future<dynamic> Function(String path)? handler;
   Future<dynamic> Function(String path)? lexiconHandler;
+  @override
+  Future<TransferableTypedData> offlinePackage(
+    String path, {
+    required int maxBytes,
+    void Function(int received, int? total)? onProgress,
+  }) async {
+    final bytes = utf8.encode(jsonEncode(await get(path)));
+    onProgress?.call(bytes.length, bytes.length);
+    return TransferableTypedData.fromList([bytes]);
+  }
+
   @override
   Future<dynamic> get(String path) {
     if (path.startsWith('/api/app/offline/v2/lexicons')) {

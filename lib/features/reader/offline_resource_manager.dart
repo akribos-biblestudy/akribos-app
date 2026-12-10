@@ -175,7 +175,11 @@ class OfflineResourceManager {
   });
 
   /// Rechecks the catalog and the package owner before replacing a download.
-  Future<void> download(String id) => _serial(() async {
+  Future<Json> download(
+    String id, {
+    void Function(int received, int? total)? onProgress,
+    void Function()? onSaving,
+  }) => _serial(() async {
     final catalog = await _catalog();
     final resources = catalog.resources;
     final allowed = resources
@@ -193,54 +197,19 @@ class OfflineResourceManager {
     final prefix = isLexicon
         ? '/api/app/offline/v2/lexicons'
         : '/api/app/offline/resources';
-    final raw = await api.get('$prefix/${Uri.encodeComponent(id)}');
-    if (raw is! Map) throw const FormatException('Invalid offline package');
-    final package = asMap(raw);
-    _checkOwner(package);
-    final resource = package['resource'];
-    if (resource is! Map ||
-        resource['id'] != id ||
-        resource['kind'] != allowed['kind']) {
-      throw const FormatException('Invalid offline package');
-    }
-    if (isLexicon) {
-      final entries = package['entries'];
-      final strongs = <String>{};
-      if (package['version'] != 2 ||
-          entries is! List ||
-          entries.any((entry) {
-            if (entry is! Map ||
-                entry['strong'] is! String ||
-                !RegExp(r'^[GH][0-9]+$').hasMatch(entry['strong'] as String) ||
-                !strongs.add(entry['strong'] as String) ||
-                !['grc', 'hbo'].contains(entry['language']) ||
-                entry['lemma'] is! String ||
-                entry['seeAlso'] is! List ||
-                (entry['seeAlso'] as List).any((item) => item is! String)) {
-              return true;
-            }
-            for (final key in [
-              'transliteration',
-              'pronunciation',
-              'definitionHtml',
-              'derivationHtml',
-              'kjvDefinitionHtml',
-            ]) {
-              if (entry[key] != null && entry[key] is! String) return true;
-            }
-            return entry['germanTranslation'] != null &&
-                entry['germanTranslation'] is! Map;
-          })) {
-        throw const FormatException('Invalid offline lexicon package');
-      }
-    } else if (package['version'] != 1 ||
-        package['chapters'] is! List ||
-        (package['chapters'] as List).any(
-          (chapter) => chapter is! Map || chapter['resourceId'] != id,
-        )) {
-      throw const FormatException('Invalid offline package');
-    }
-    await store.write(package, validate: _checkCurrentAccount);
+    final package = await api.offlinePackage(
+      '$prefix/${Uri.encodeComponent(id)}',
+      maxBytes: OfflineResourceStore.maxPackageBytes,
+      onProgress: onProgress,
+    );
+    _checkCurrentAccount();
+    onSaving?.call();
+    return store.writeDownload(
+      id,
+      allowed['kind'] as String,
+      package,
+      validate: _checkCurrentAccount,
+    );
   });
 
   Future<void> remove(String id) => _serial(() async {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:ui' show Rect;
 
@@ -402,11 +403,13 @@ class AppApi {
     String path, {
     dynamic data,
     ResponseType? responseType,
+    CancelToken? cancelToken,
   }) async {
     try {
       final response = await _dio.requestUri<dynamic>(
         safeUri(path),
         data: data,
+        cancelToken: cancelToken,
         options: Options(method: method, responseType: responseType),
       );
       // Even same-origin HTTP redirects are deliberately handled by the caller: a POST must never
@@ -618,6 +621,90 @@ class AppApi {
       );
     }
     return Uint8List.fromList(List<int>.from(response.data as List));
+  }
+
+  /// Keep large offline bodies as byte chunks until they can be transferred
+  /// to an isolate. The server's size header counts uncompressed JSON bytes.
+  Future<TransferableTypedData> offlinePackage(
+    String path, {
+    required int maxBytes,
+    void Function(int received, int? total)? onProgress,
+  }) async {
+    final cancel = CancelToken();
+    var complete = false;
+    try {
+      final response = await _request(
+        'GET',
+        path,
+        responseType: ResponseType.stream,
+        cancelToken: cancel,
+      );
+      final status = response.statusCode!;
+      final chunks = <Uint8List>[];
+      final encoding = response.headers.value('content-encoding');
+      final length = int.tryParse(
+        response.headers.value('x-akribos-package-bytes') ??
+            (encoding == null || encoding == 'identity'
+                ? response.headers.value(Headers.contentLengthHeader) ?? ''
+                : ''),
+      );
+      final total = length != null && length > 0 ? length : null;
+      final limit = status >= 400 ? 64 * 1024 : maxBytes;
+      var received = 0;
+      if (status < 400 && total != null && total > limit) {
+        throw const FormatException('Offline package too large');
+      }
+      if (status < 400) onProgress?.call(0, total);
+      final body = response.data as ResponseBody;
+      await for (final chunk in body.stream) {
+        received += chunk.length;
+        if (received > limit) {
+          if (status >= 400) {
+            throw ApiException(errorMessage({}, status), status: status);
+          }
+          throw const FormatException('Offline package too large');
+        }
+        chunks.add(chunk);
+        if (status < 400) {
+          onProgress?.call(
+            received,
+            total != null && received <= total ? total : null,
+          );
+        }
+      }
+      complete = true;
+      if (status >= 400) {
+        var data = <String, dynamic>{};
+        try {
+          data = asMap(
+            jsonDecode(utf8.decode(chunks.expand((part) => part).toList())),
+          );
+        } on FormatException {
+          // A proxy can return a non-JSON error body.
+        }
+        throw ApiException(
+          errorMessage(data, status),
+          status: status,
+          data: data,
+        );
+      }
+      if (total != null && received != total) {
+        throw const FormatException('Offline package size does not match');
+      }
+      return TransferableTypedData.fromList(chunks);
+    } on DioException {
+      throw const ApiException(
+        'Der Download wurde unterbrochen. Bitte Verbindung prüfen und erneut versuchen.',
+        connectionFailure: true,
+      );
+    } on SocketException {
+      throw const ApiException(
+        'Der Download wurde unterbrochen. Bitte Verbindung prüfen und erneut versuchen.',
+        connectionFailure: true,
+      );
+    } finally {
+      if (!complete) cancel.cancel();
+    }
   }
 
   Future<dynamic> send(String method, String path, {dynamic data}) async {

@@ -59,6 +59,10 @@ Die getrennte Schnittstelle `/api/v1` und deren API-Key-/Lizenzregeln bleiben un
 | `GET /api/app/page?path=/notes%3Fkind%3Dnote` | Notizbibliothek als JSON laden; der innere Pfad einschließlich Query wird URL-kodiert |
 | `POST /api/app/action?path=/notes&action=create` | Eine ausdrücklich freigegebene bestehende Formularaktion ausführen |
 
+Die Paketantworten geben mit `x-akribos-package-bytes` die exakte Länge des
+unkomprimierten JSON-Bodys an. Ohne bekannte Gesamtgröße zeigt die App die
+bereits empfangene Datenmenge.
+
 Die App prüft beim Wiederverbinden beide Offline-Kataloge getrennt. Ein bereits bestätigter
 v1-Entzug entfernt das betreffende Paket auch dann, wenn der anschließende v2-Abruf scheitert.
 Sind gespeicherte Lexika nicht prüfbar, bleibt ihr verschlüsseltes Paket erhalten, aber die

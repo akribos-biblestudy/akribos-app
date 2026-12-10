@@ -114,7 +114,10 @@ and isolated by origin and account. On reconnection recheck grants and remove
 revoked packages; an offline device cannot discover revocation until it reconnects.
 Fail closed at authentication boundaries and bind offline startup to the last
 confirmed session. Offline writes stay unavailable; saved reading positions and
-display preferences remain account-scoped. See docs/API.md for the package contract.
+display preferences remain account-scoped. Download progress measures received uncompressed
+bytes. Use the server's package size when available and show received bytes on older servers.
+JSON validation and encryption run in a worker isolate without transferring a parsed package
+to the UI isolate. See docs/API.md for the package contract.
 The tab overview ends with an empty plus card; adding it opens the resource chooser without
 creating a persistent empty tab; dropping a tab there moves it to the end. Mehr > Einstellungen offers Textdarstellung with Versweise
 and Fließtext, available to guests too; never put it in the tab overview. Appearance belongs only to Settings;
