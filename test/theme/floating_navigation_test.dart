@@ -78,7 +78,7 @@ void main() {
       );
       expect(bar.left, 16);
       expect(bar.right, 304);
-      expect(bar.bottom, lessThanOrEqualTo(766));
+      expect(800 - bar.bottom, 24 + 18);
       for (final destination in destinations) {
         final target = find.byKey(ValueKey('navigation-${destination.label}'));
         expect(tester.getSize(target).width, greaterThanOrEqualTo(48));

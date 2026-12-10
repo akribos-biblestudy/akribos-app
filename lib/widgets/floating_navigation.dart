@@ -69,7 +69,7 @@ class FloatingNavigationBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
         child: Align(
           alignment: Alignment.bottomCenter,
           heightFactor: 1,

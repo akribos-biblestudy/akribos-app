@@ -683,6 +683,8 @@ void main() {
       addTearDown(api.dispose);
       await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
       await tester.pumpAndSettle();
+      final surface = find.byKey(const ValueKey('floating-navigation-surface'));
+      expect(915 - tester.getBottomLeft(surface).dy, 18);
       await tester.tap(find.text('Tabs'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Testübersetzung'), findsWidgets);
