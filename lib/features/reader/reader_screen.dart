@@ -204,6 +204,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   Timer? _timer;
   Future<bool>? _saving;
   final _panes = <String, GlobalKey<_ChapterPaneState>>{};
+  // Keep the live label independent of the chapter viewport and storage.
+  final _referenceRevision = ValueNotifier(0);
   final _chapterCaches = <String, _ChapterCache>{};
   final _columnsByTab = <String, Json>{};
   final _lexiconTabs = <String, Json>{};
@@ -287,6 +289,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _referenceRevision.dispose();
     _timer?.cancel();
     _scope?.setNavigationGuard(this, null);
     widget.controller?.detach(this);
@@ -417,6 +420,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       asString(tab['id']),
       reference,
     );
+    _referenceRevision.value++;
     widget.controller?.updateReference(reference);
     _companionPane.currentState?.follow(reference);
     _dirty = true;
@@ -1869,14 +1873,33 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
               Expanded(
                 child: TextButton(
                   onPressed: () => _goTo(tile, tab),
-                  child: Text(
-                    '${_resourceTitle(tab)} · ${referenceLabel(asMap(tab['reference']))}',
-                    maxLines: 1,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    overflow: TextOverflow.ellipsis,
+                  child: ValueListenableBuilder(
+                    valueListenable: _referenceRevision,
+                    builder: (context, _, _) {
+                      // Resolve the current tab, since a navigation can replace
+                      // the workspace without recreating this pane.
+                      final currentTile = asMaps(_workspace['tiles'])
+                          .firstWhere(
+                            (item) => item['id'] == tile['id'],
+                            orElse: () => tile,
+                          );
+                      final currentTab = asMaps(currentTile['tabs']).firstWhere(
+                        (item) => item['id'] == tab['id'],
+                        orElse: () => tab,
+                      );
+                      final reference = referenceLabel(
+                        asMap(currentTab['reference']),
+                      );
+                      return Text(
+                        '${_resourceTitle(tab)} · $reference',
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      );
+                    },
                   ),
                 ),
               ),
@@ -2485,8 +2508,10 @@ class _ChapterPaneState extends State<_ChapterPane> {
     if (!_userScroll || _aligning || !widget.active) return;
     if (_scroll.position.extentAfter < 500) unawaited(_load(false));
     _needsCapture = true;
-    _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 180), capturePosition);
+    _timer ??= Timer(const Duration(milliseconds: 120), () {
+      _timer = null;
+      capturePosition();
+    });
   }
 
   Json? capturePosition() {

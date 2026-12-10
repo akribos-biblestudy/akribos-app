@@ -339,6 +339,39 @@ Widget app(
 );
 
 void main() {
+  testWidgets('the header follows the visible verse without a tab change', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = ReaderApi(readerFixture());
+    await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bibel 0 · Joh1'), findsOneWidget);
+
+    final scroll = find.byType(CustomScrollView);
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, -30));
+    await gesture.moveBy(const Offset(0, -470));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+
+    expect(
+      find.textContaining(RegExp(r'^Bibel 0 · Joh1,[0-9]+$')),
+      findsOneWidget,
+    );
+    expect(
+      Uri.parse(asString((await api.localStore.read())?['path']))
+          .queryParameters['tab'],
+      endsWith('Joh1'),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('notes search actions wrap on a narrow phone with large text', (
     tester,
   ) async {
