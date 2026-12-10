@@ -216,7 +216,6 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   final _panes = <String, GlobalKey<_ChapterPaneState>>{};
   // Keep the live label independent of the chapter viewport and storage.
   final _referenceRevision = ValueNotifier(0);
-  final _warmedNavigation = <String>{};
   final _chapterCaches = <String, _ChapterCache>{};
   final _columnsByTab = <String, Json>{};
   final _lexiconTabs = <String, Json>{};
@@ -232,6 +231,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   Json? _failedActivation;
   bool _busy = false, _dirty = false;
   int _revision = 0;
+  final _warmedNavigation = <String>{};
   String? _saveError;
   String? _mobileTile;
   bool _versePerLine = false;
