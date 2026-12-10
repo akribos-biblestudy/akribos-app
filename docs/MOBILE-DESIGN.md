@@ -57,6 +57,7 @@ Wortklicks öffnen ausschließlich Lexikoninhalte als fast bildschirmhohen Dialo
 Der Griff, die Schließen-Schaltfläche, die System-Zurück-Geste und ein Zug nach
 unten am oberen Rand des Inhalts führen zurück zum unveränderten Bibeltext. Auch ein
 Zug mitten im Inhalt zieht ab der obersten Scrollposition das ganze Popup mit.
+Beim Loslassen gleitet es aus der aktuellen Position bis zum unteren Bildschirmrand.
 Der Dialog nutzt lesende API-Aufrufe statt einen neuen
 Ressourcentab anzulegen. Andere Werke behalten die normale Tabnavigation; ein bewusst
 geöffnetes Lexikon kann ebenfalls als dauerhafter Ressourcentab bestehen bleiben.
@@ -130,11 +131,13 @@ Akribos-Oberfläche stammen; tatsächliche Prüfstände stehen separat in VALIDA
 
 Der E-Ink-Modus bietet Schwarzweiß und Farb-E-Ink. Beide Varianten verwenden
 weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
-Farb-E-Ink ergänzt kontrastreiche Akzente, farbige Tabgruppen und kräftige
-farbige Unterstriche für Markierungen. Die Striche sind leicht geschwungen und haben
-einen deckenden Kern. Bei Auswahl eines Verses steht der Markierungsname in der
-Palette am Vers. Die Geräteauswahl bleibt lokal.
+Farb-E-Ink ergänzt kontrastreiche Akzente und farbige Tabgruppen. In allen Lesemodi
+erscheinen Markierungen als Unterstriche. Schwung und Neigung variieren je Vers und
+Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen wird der vorhandene Strich dicker
+und reicht von der Versnummer bis zum Versende. Den Markierungsnamen zeigt die Palette
+am Vers. Die Geräteauswahl bleibt lokal.
 
-Die App startet im System-Vollbild. In der Leseansicht gleiten die App-Leisten
-beim Scrollen ein und aus. Die Stellenleiste bleibt dabei sichtbar und öffnet
-die ausgeblendeten Menüs per Tipp. E-Ink und reduzierte Bewegung wechseln sofort.
+Die App startet im System-Vollbild. Beim Weiterlesen gleitet die obere Menüleiste nach
+oben und die untere nach unten. Beide verblassen dabei auch im E-Ink-Modus. Die
+Stellenleiste bleibt sichtbar und öffnet die ausgeblendeten Menüs per Tipp. Bei
+reduzierter Bewegung in den Systemeinstellungen wechseln die Leisten sofort.

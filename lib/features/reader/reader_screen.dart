@@ -2722,6 +2722,7 @@ class _ChapterPaneState extends State<_ChapterPane> {
                 ? asInt(item['endWord'], 100000)
                 : 100000,
             'color': item['color'],
+            'wholeVerse': isWhole(item),
             'name': item['name'],
             // Whole-verse selections are stored as one row per verse. Show
             // the label only where a consecutive run of the same style ends.

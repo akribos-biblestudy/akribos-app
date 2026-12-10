@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:flutter/foundation.dart';
@@ -452,6 +453,7 @@ class VerseTextState extends State<VerseText> {
           range['start'],
           range['end'],
           range['color'],
+          range['wholeVerse'],
           if (widget.showHighlightLabels) range['name'],
           if (widget.showHighlightLabels) range['label'],
         ],
@@ -466,7 +468,7 @@ class VerseTextState extends State<VerseText> {
     _ends.clear();
     final spans = <InlineSpan>[];
     final marks = <VerseMarkerRange>[];
-    final selections = <VerseMarkerRange>[];
+    final selections = <VerseMarkerRange, List<VerseMarkerRange>>{};
     final notes = <VerseNoteRange>[];
     final noteStyle = inheritedStyle.copyWith(
       fontFamily: 'AkribosText',
@@ -521,6 +523,14 @@ class VerseTextState extends State<VerseText> {
         passage.segments,
         studiedStrong: widget.studiedStrong,
       );
+      var strokeSeed = 0x811c9dc5;
+      if (passage.selected || passage.highlights.isNotEmpty) {
+        final identity =
+            '${passage.number ?? ''}:${runs.firstOrNull?.text ?? ''}';
+        for (final unit in identity.codeUnits.take(48)) {
+          strokeSeed = ((strokeSeed ^ unit) * 0x01000193) & 0x7fffffff;
+        }
+      }
       // Imported verse-leading whitespace must not reopen the break after
       // the number. Remove it only from this presentation, not stored segments.
       if (passage.number != null) {
@@ -603,12 +613,7 @@ class VerseTextState extends State<VerseText> {
         );
       }
       _ends.add(offset);
-      // A selection spans all intervening spaces, punctuation and note markers.
-      if (passage.selected) {
-        selections.add(
-          VerseMarkerRange(_starts[passageIndex], offset, colors.primary),
-        );
-      }
+      final firstMark = marks.length;
       // Partial highlights retain the exact stored display-word boundaries.
       for (final range in passage.highlights) {
         final indices = [
@@ -624,7 +629,24 @@ class VerseTextState extends State<VerseText> {
         final end = last + 1 < runOffsets.length
             ? runOffsets[last + 1]
             : offset;
-        marks.add(VerseMarkerRange(runOffsets[indices.first], end, color));
+        marks.add(
+          VerseMarkerRange(
+            runOffsets[indices.first],
+            end,
+            color,
+            strokeSeed: strokeSeed ^ asInt(range['start']),
+            wholeVerse: range['wholeVerse'] == true,
+          ),
+        );
+      }
+      if (passage.selected) {
+        final selection = VerseMarkerRange(
+          _starts[passageIndex],
+          offset,
+          highContrast ? colors.onSurface : colors.primary,
+          strokeSeed: strokeSeed,
+        );
+        selections[selection] = marks.sublist(firstMark);
       }
       previousHasLabel = false;
       if (widget.showHighlightLabels) {
@@ -685,6 +707,7 @@ class VerseTextState extends State<VerseText> {
           selections: selections,
           highContrast: highContrast,
           colorEInk: colorEInk,
+          darkBackground: colors.brightness == Brightness.dark,
           inkColor: colors.onSurface,
           devicePixelRatio: devicePixelRatio,
         ),
@@ -822,9 +845,16 @@ class VerseNotePainter extends CustomPainter {
 }
 
 class VerseMarkerRange {
-  const VerseMarkerRange(this.start, this.end, this.color);
-  final int start, end;
+  const VerseMarkerRange(
+    this.start,
+    this.end,
+    this.color, {
+    required this.strokeSeed,
+    this.wholeVerse = false,
+  });
+  final int start, end, strokeSeed;
   final Color color;
+  final bool wholeVerse;
 }
 
 /// Uses the rendered paragraph itself: shaping, scaling and bidirectional text
@@ -833,16 +863,18 @@ class VerseMarkerPainter extends CustomPainter {
   VerseMarkerPainter({
     required this.paragraph,
     required this.ranges,
-    this.selections = const [],
+    this.selections = const {},
     required this.highContrast,
     required this.inkColor,
     this.colorEInk = false,
+    this.darkBackground = false,
     this.devicePixelRatio = 1,
   });
   final Color inkColor;
   final RenderParagraph? Function() paragraph;
-  final List<VerseMarkerRange> ranges, selections;
-  final bool highContrast, colorEInk;
+  final List<VerseMarkerRange> ranges;
+  final Map<VerseMarkerRange, List<VerseMarkerRange>> selections;
+  final bool highContrast, colorEInk, darkBackground;
   final double devicePixelRatio;
 
   List<Rect> rectangles(VerseMarkerRange range) {
@@ -883,114 +915,141 @@ class VerseMarkerPainter extends CustomPainter {
 
   Color _underlineColor(Color color) {
     final hsl = HSLColor.fromColor(color.withValues(alpha: 1));
-    return hsl
-        .withLightness(hsl.lightness.clamp(0, .40))
-        .withSaturation(hsl.saturation < .03 ? 0 : hsl.saturation.clamp(.82, 1))
-        .toColor();
+    final chroma =
+        math.max(color.r, math.max(color.g, color.b)) -
+        math.min(color.r, math.min(color.g, color.b));
+    final lightness = darkBackground
+        ? math.max(hsl.lightness, .63)
+        : math.min(hsl.lightness, colorEInk ? .46 : .54);
+    final boost = colorEInk ? 1.32 : 1.10;
+    // The catalogue's neutral grey (#E5E7EB) has a slight blue cast. Judge
+    // neutrality by actual channel spread, which HSL saturation exaggerates
+    // in very light colors. Darken pastels without magnifying that effect.
+    final saturation = chroma <= 8 / 255
+        ? 0.0
+        : ((chroma * boost) / (1 - (2 * lightness - 1).abs())).clamp(0.0, 1.0);
+    return hsl.withLightness(lightness).withSaturation(saturation).toColor();
   }
 
-  void _drawUnderline(
-    Canvas canvas,
-    Rect rect,
-    Paint paint, {
+  Path _underlinePath(
+    Rect rect, {
+    required int seed,
     required double thickness,
-    double lift = 0,
   }) {
+    final random = math.Random(seed);
     final left = rect.left, right = rect.right, width = rect.width;
-    final baseline = rect.bottom - lift;
-    final bend = (width * .023).clamp(.24, 1.6);
-    // Two shallow, unequal bends and tapered ends mimic one pen stroke. The
-    // filled path keeps a solid center even on low-resolution E-Ink panels.
-    final path = Path()
-      ..moveTo(left, baseline - thickness * .92)
+    final baseline = rect.bottom - thickness / 2;
+    final bend =
+        (width * .023).clamp(.24, 1.85) *
+        (.65 + random.nextDouble() * .65) *
+        (random.nextBool() ? 1 : -1);
+    final knee = .42 + random.nextDouble() * .28;
+    final tilt = (random.nextDouble() - .5) * 1.2;
+    final half = thickness / 2;
+    final startHalf = half * (.50 + random.nextDouble() * .40);
+    final endHalf = half * (.30 + random.nextDouble() * .48);
+    final leftY = baseline + tilt;
+    final middleY = baseline - bend * .32;
+    final rightY = baseline - tilt;
+    final firstBend = leftY + bend;
+    final secondBend = rightY - bend * .85;
+    final middle = left + width * knee;
+    final before = left + (middle - left) * .46;
+    final after = middle + (right - middle) * .53;
+    // The bends, slope and tapered ends vary by verse and wrapped line. A
+    // filled outline keeps a solid core on low-resolution E-Ink panels.
+    return Path()
+      ..moveTo(left, leftY - startHalf)
       ..cubicTo(
-        left + width * .18,
-        baseline - thickness - bend,
-        left + width * .39,
-        baseline - thickness + bend * .62,
-        left + width * .63,
-        baseline - thickness,
+        before,
+        firstBend - half,
+        before,
+        firstBend - half,
+        middle,
+        middleY - half,
       )
-      ..quadraticBezierTo(
-        left + width * .85,
-        baseline - thickness - bend,
+      ..cubicTo(
+        after,
+        secondBend - half,
+        after,
+        secondBend - half,
         right,
-        baseline - thickness * .80 - bend * .55,
+        rightY - endHalf,
+      )
+      ..lineTo(right, rightY + endHalf)
+      ..cubicTo(
+        after,
+        secondBend + half,
+        after,
+        secondBend + half,
+        middle,
+        middleY + half,
       )
       ..cubicTo(
-        left + width * .95,
-        baseline - thickness * .23 - bend,
-        left + width * .75,
-        baseline - bend * .21,
-        left + width * .63,
-        baseline + bend * .12,
-      )
-      ..cubicTo(
-        left + width * .40,
-        baseline + bend * .62,
-        left + width * .23,
-        baseline - bend * .67,
+        before,
+        firstBend + half,
+        before,
+        firstBend + half,
         left,
-        baseline - thickness * .29,
+        leftY + startHalf,
       )
       ..close();
-    canvas.drawPath(path, paint);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final underline = highContrast || colorEInk;
+    final coloredMarks = colorEInk || !highContrast;
+    final nominalThickness = colorEInk ? 3.0 : 2.0;
     final thickness =
-        ((colorEInk ? 3 : 2) * devicePixelRatio).ceil() / devicePixelRatio;
+        (nominalThickness * devicePixelRatio).ceil() / devicePixelRatio;
+    final selectedMarks = selections.values.expand((marks) => marks).toSet();
     for (final range in ranges) {
-      final paint = Paint();
-      paint.color = colorEInk
-          ? _underlineColor(range.color)
-          : highContrast
-          ? inkColor.withValues(alpha: 1)
-          : range.color.withValues(alpha: .38);
-      for (final rect in rectangles(range)) {
-        if (underline) {
-          _drawUnderline(canvas, rect, paint, thickness: thickness);
-          continue;
-        }
-        final top = rect.top + rect.height * .14,
-            bottom = rect.bottom - rect.height * .05;
-        final left = rect.left, right = rect.right, width = rect.width;
-        final path = Path()
-          ..moveTo(left, top + 1)
-          ..cubicTo(
-            left + width * .28,
-            top - .8,
-            left + width * .65,
-            top + 1.3,
-            right,
-            top,
-          )
-          ..lineTo(right - .5, bottom - .7)
-          ..cubicTo(
-            left + width * .7,
-            bottom + 1,
-            left + width * .3,
-            bottom - 1,
-            left,
-            bottom + .6,
-          )
-          ..close();
-        canvas.drawPath(path, paint);
+      if (selectedMarks.contains(range)) continue;
+      final paint = Paint()
+        ..color = coloredMarks ? _underlineColor(range.color) : inkColor;
+      for (final (line, rect) in rectangles(range).indexed) {
+        canvas.drawPath(
+          _underlinePath(
+            rect,
+            seed: range.strokeSeed ^ (line * 0x45d9f3b),
+            thickness: thickness,
+          ),
+          paint,
+        );
       }
     }
-    for (final selection in selections) {
-      final paint = Paint()..color = selection.color;
-      for (final rect in rectangles(selection)) {
-        // Leave the saved color legible under the temporary selection.
-        _drawUnderline(
-          canvas,
+    for (final entry in selections.entries) {
+      final selection = entry.key;
+      final whole = entry.value.where((mark) => mark.wholeVerse).lastOrNull;
+      final paint = Paint()
+        ..color = coloredMarks && whole != null
+            ? _underlineColor(whole.color)
+            : selection.color;
+      final partials = [
+        if (coloredMarks)
+          for (final mark in entry.value)
+            if (!mark.wholeVerse)
+              for (final rect in rectangles(mark))
+                (rect, Paint()..color = _underlineColor(mark.color)),
+      ];
+      for (final (line, rect) in rectangles(selection).indexed) {
+        final path = _underlinePath(
           rect,
-          paint,
-          thickness: 1.8,
-          lift: underline ? -2.6 : 0,
+          seed: selection.strokeSeed ^ (line * 0x45d9f3b),
+          thickness: thickness + 1.35,
         );
+        canvas.drawPath(path, paint);
+        // Existing word-range colors occupy their segment of the same stroke.
+        for (final (bounds, color) in partials) {
+          if (!bounds.overlaps(rect)) continue;
+          canvas.save();
+          canvas.clipRect(
+            Rect.fromLTRB(bounds.left, rect.top, bounds.right, rect.bottom + 3),
+            doAntiAlias: false,
+          );
+          canvas.drawPath(path, color);
+          canvas.restore();
+        }
       }
     }
   }

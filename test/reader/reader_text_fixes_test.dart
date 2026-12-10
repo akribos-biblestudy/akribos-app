@@ -66,7 +66,7 @@ void main() {
       final bottom = rect.bottom.floor(), width = image.width;
       final blackPixels = <int>[];
       for (var x = rect.left.ceil(); x < rect.right.floor(); x++) {
-        for (var y = bottom - 4; y <= bottom; y++) {
+        for (var y = bottom - 6; y <= bottom + 2; y++) {
           final at = (y * width + x) * 4;
           if (pixels!.getUint8(at) < 100 && pixels.getUint8(at + 3) > 200) {
             blackPixels.add(x);
@@ -81,62 +81,199 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('color E-Ink paints a saturated opaque underline', (
+  testWidgets('color E-Ink keeps gray neutral and varies the strokes', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
-    final boundary = GlobalKey();
+    const styles = ['#FFF1C6', '#FFF1C6', '#E5E7EB', '#888888'];
+    final keys = List.generate(styles.length, (_) => GlobalKey());
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAkribosTheme(Brightness.light, eInk: true, eInkColor: true),
         home: Scaffold(
-          body: RepaintBoundary(
-            key: boundary,
-            child: const VerseText(
-              segments: ['Am Anfang war das Wort.'],
-              selectable: false,
-              highlights: [
-                {'start': 0, 'end': 10000, 'color': '#fff3b0'},
-              ],
-            ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (index, color) in styles.indexed)
+                RepaintBoundary(
+                  key: keys[index],
+                  child: VerseText(
+                    segments: const ['Nun ist es hier und unser Amen.'],
+                    verseNumber: '${index + 1}',
+                    selectable: false,
+                    highlights: [
+                      {'start': 0, 'end': 10000, 'color': color},
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
       ),
     );
-    final marker = tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((w) => w.painter)
-        .whereType<VerseMarkerPainter>()
-        .single;
-    final rect = marker.rectangles(marker.ranges.single).single;
-    final band = await tester.runAsync(() async {
-      final image =
-          await (boundary.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary)
-              .toImage();
-      final pixels = (await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
-      final bottom = rect.bottom.floor();
-      final rows = <int>[];
-      for (var x = rect.left.ceil() + 2; x < rect.right.floor() - 2; x++) {
-        for (var y = bottom + 1; y >= bottom - 5; y--) {
-          final pixel = pixels.getUint32((y * image.width + x) * 4);
-          final red = pixel >> 24, blue = (pixel >> 8) & 255;
-          if (red > 150 && blue < 60 && (pixel & 255) == 255) {
-            rows.add(y);
-            break;
+
+    Future<List<(int, int)>> stroke(int index) async {
+      final painter = tester
+          .widgetList<CustomPaint>(
+            find.descendant(
+              of: find.byKey(keys[index]),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .map((w) => w.painter)
+          .whereType<VerseMarkerPainter>()
+          .single;
+      final rect = painter.rectangles(painter.ranges.single).single;
+      expect(painter.colorEInk, isTrue);
+      final samples = await tester.runAsync(() async {
+        final image =
+            await (keys[index].currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage();
+        final pixels = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final bottom = rect.bottom.floor();
+        final results = <(int, int)>[];
+        for (var x = rect.left.ceil() + 2; x < rect.right.floor() - 2; x++) {
+          for (var y = bottom + 2; y >= bottom - 6; y--) {
+            final pixel = pixels.getUint32((y * image.width + x) * 4);
+            final red = pixel >> 24,
+                green = (pixel >> 16) & 255,
+                blue = (pixel >> 8) & 255;
+            if (index < 2) {
+              if (red > green + 8 && green > blue + 18) {
+                results.add((y - bottom, red - blue));
+                break;
+              }
+            } else {
+              expect(red, green);
+              expect(green, blue);
+              if (red >= 108 && red <= 124) {
+                results.add((y - bottom, 0));
+                break;
+              }
+            }
           }
         }
-      }
-      image.dispose();
-      return rows;
-    });
-    expect(marker.colorEInk, isTrue);
-    expect(band, hasLength(greaterThan(rect.width * .87)));
-    expect(band!.toSet(), hasLength(greaterThan(1)));
+        image.dispose();
+        return results;
+      });
+      expect(samples, hasLength(greaterThan(rect.width * .86)));
+      return samples!;
+    }
+
+    final first = await stroke(0);
+    final second = await stroke(1);
+    expect(first.map((sample) => sample.$1).toSet().length, greaterThan(1));
+    expect(
+      first.map((sample) => sample.$1),
+      isNot(second.map((sample) => sample.$1).toList()),
+    );
+    expect(
+      first.map((sample) => sample.$2),
+      everyElement(lessThanOrEqualTo(80)),
+    );
+    await stroke(2);
+    await stroke(3);
   });
+
+  for (final colorEInk in [false, true]) {
+    testWidgets(
+      'one full-width stroke thickens on selection (E-Ink $colorEInk)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        Future<({List<List<int>> columns, Rect line})> paintMark(
+          bool selected,
+        ) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAkribosTheme(
+                Brightness.light,
+                eInk: colorEInk,
+                eInkColor: colorEInk,
+              ),
+              home: Scaffold(
+                body: VerseText(
+                  segments: const ['Nun ist es hier und unser Amen.'],
+                  verseNumber: '12',
+                  selectable: false,
+                  selected: selected,
+                  highlights: const [
+                    {
+                      'start': 0,
+                      'end': 100000,
+                      'color': '#FFF1C6',
+                      'wholeVerse': true,
+                    },
+                  ],
+                ),
+              ),
+            ),
+          );
+          final painter = tester
+              .widgetList<CustomPaint>(find.byType(CustomPaint))
+              .map((w) => w.painter)
+              .whereType<VerseMarkerPainter>()
+              .single;
+          final line = painter
+              .rectangles(
+                selected
+                    ? painter.selections.keys.single
+                    : painter.ranges.single,
+              )
+              .single;
+          final columns = await tester.runAsync(() async {
+            final recorder = ui.PictureRecorder();
+            final size = painter.paragraph()!.size;
+            painter.paint(ui.Canvas(recorder), size);
+            final picture = recorder.endRecording();
+            final image = await picture.toImage(
+              size.width.ceil(),
+              size.height.ceil() + 4,
+            );
+            final rgba = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            final result = List.generate(
+              image.width,
+              (x) => [
+                for (var y = 0; y < image.height; y++)
+                  if (rgba.getUint8((y * image.width + x) * 4 + 3) > 110) y,
+              ],
+            );
+            image.dispose();
+            picture.dispose();
+            return result;
+          });
+          return (columns: columns!, line: line);
+        }
+
+        final resting = await paintMark(false);
+        final active = await paintMark(true);
+        expect(active.line.left, lessThan(resting.line.left - 10));
+        expect(active.columns[active.line.left.ceil() + 4], isNotEmpty);
+        expect(active.line.right, closeTo(resting.line.right, 1));
+        final start = (resting.line.left + resting.line.width * .3).ceil();
+        final end = (resting.line.right - resting.line.width * .3).floor();
+        var restingPixels = 0;
+        var activePixels = 0;
+        for (var x = start; x < end; x++) {
+          final before = resting.columns[x];
+          final after = active.columns[x];
+          expect(before.first, greaterThan(resting.line.center.dy));
+          expect(after, isNotEmpty);
+          expect(after.length, after.last - after.first + 1);
+          restingPixels += before.length;
+          activePixels += after.length;
+        }
+        expect(activePixels, greaterThan(restingPixels * 1.3));
+      },
+    );
+  }
 
   testWidgets('a fresh reader starts with justified flow paragraphs', (
     tester,

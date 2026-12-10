@@ -172,7 +172,13 @@ Existing partial highlights retain rendering and source-bound deletion without d
 In monochrome E-Ink flow text, the next verse starts on a new line after the visible
 end-of-run highlight label. Color E-Ink draws stronger, opaque colored underlines
 with no trailing labels. E-Ink underlines and the temporary selection use gently
-curved paint paths tied to the shaped glyph bounds. A selection opens the color
+curved paint paths tied to the shaped glyph bounds. Their variation is stable per
+verse and wrapped line. Normal reading and both E-Ink variants use underlines for
+saved marks. The colored modes adjust lightness for contrast, preserve hue and keep
+neutral swatches, including catalogue grey, achromatic. The selected
+verse thickens its existing underline and extends it from the verse number to the end.
+Existing word-range colors are painted on their segment of the same stroke.
+A selection opens the color
 palette centered above or below the most recently selected verse in its pane. The
 palette displays saved colors and names, applies whole-verse styles to the selected
 verses and stays open after a successful change. It tracks the verse within the
@@ -307,9 +313,12 @@ Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
 
 Die App blendet ihre Systemleisten ab dem Start aus. Die Lesemenüs reagieren
 auf vertikale Nutzergesten im Bibeltext und auf einen Tipp auf die Stellenleiste.
-Beim animierten Wechsel bleibt der Scrollcontroller des Readers eingebunden.
-E-Ink und reduzierte Bewegung schalten die Übergangsanimation ab.
+Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.
+Der Scrollcontroller des Readers bleibt eingebunden. Die Animation gilt auch für
+E-Ink und berücksichtigt die Systemeinstellung für reduzierte Bewegung.
 
 In reader bottom sheets, a downward gesture at the top scroll boundary drives the same
 route animation as the native sheet handle. Keep the content at its scroll boundary
 while the complete sheet moves. A short drag settles the route back in place.
+A completed drag slides out from the released position, including in E-Ink mode.
+System reduced motion remains effective.
