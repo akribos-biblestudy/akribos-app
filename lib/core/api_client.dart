@@ -498,6 +498,23 @@ class AppApi {
     return bootstrap;
   }
 
+  /// Refresh chooser metadata without replacing the shell's session snapshot.
+  Future<List<Json>> loadReaderCatalog(String? userId) async {
+    final generation = offlineIdentityGeneration;
+    final result = await _envelope('GET', '/api/app/bootstrap');
+    final owner = asString(asMap(result.data['user'])['id']);
+    if (!result.isSuccess ||
+        generation != offlineIdentityGeneration ||
+        !result.data.containsKey('user') ||
+        owner != (userId ?? '') ||
+        result.data['readerResources'] is! List) {
+      throw const ApiException(
+        'Die Werkeliste konnte nicht aktualisiert werden.',
+      );
+    }
+    return asMaps(result.data['readerResources']);
+  }
+
   Future<Json> page(String path) async {
     safeUri(path);
     final result = await _envelope(

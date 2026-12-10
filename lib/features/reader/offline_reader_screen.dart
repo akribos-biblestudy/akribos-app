@@ -9,6 +9,7 @@ import '../../core/json.dart';
 import 'books.dart';
 import 'offline_lexicon_search.dart';
 import 'passage_picker.dart';
+import 'reader_resource_picker.dart';
 import 'verse_text.dart';
 
 /// Read-only view of packages already validated and loaded by the caller.
@@ -17,6 +18,7 @@ class OfflineReaderScreen extends StatefulWidget {
   const OfflineReaderScreen({
     super.key,
     required this.packages,
+    this.catalog = const [],
     required this.eInk,
     this.initialResourceId,
     this.initialReference,
@@ -25,7 +27,7 @@ class OfflineReaderScreen extends StatefulWidget {
     this.onPositionChanged,
   });
 
-  final List<Json> packages;
+  final List<Json> packages, catalog;
   final bool eInk;
   final String? initialResourceId;
   final Json? initialReference;
@@ -190,6 +192,34 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
         return label == selected;
       }),
     );
+  }
+
+  Future<void> _showCatalog() async {
+    final downloaded = {
+      for (final package in _packages)
+        asString(asMap(package['resource'])['id']): package,
+    };
+    final rows = [
+      ...widget.catalog,
+      for (final entry in downloaded.entries)
+        if (!widget.catalog.any((row) => row['id'] == entry.key))
+          asMap(entry.value['resource']),
+    ];
+    final selected = await showModalBottomSheet<Json>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => ReaderResourcePicker(
+        initial: rows,
+        offlineIds: downloaded.keys.toSet(),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final package = _packages
+        .where((item) => asMap(item['resource'])['id'] == selected['id'])
+        .firstOrNull;
+    if (package != null) _selectPackage(package);
   }
 
   void _selectPackage(Json package) {
@@ -558,6 +588,11 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
                             ),
                           ),
                         ),
+                        if (widget.catalog.isNotEmpty)
+                          TextButton(
+                            onPressed: _showCatalog,
+                            child: const Text('Alle Werke anzeigen'),
+                          ),
                         if (reference != null)
                           SizedBox(
                             width: double.infinity,
