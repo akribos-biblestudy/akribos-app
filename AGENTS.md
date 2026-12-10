@@ -38,7 +38,8 @@ Ordinary app use requires no API key, USB or ADB. The ignored artifact and its S
 file are written to `artifacts/`; store signing remains a separate explicit task.
 
 Keep the PWA palette and compact reader chrome; the floating bottom navigation has
-16px side margins, no expensive backdrop blur, and explicit E-Ink behavior. E-Ink
+16px side margins and 18px below the surface in addition to the system safe area. It has
+no expensive backdrop blur and explicit E-Ink behavior. E-Ink
 navigation uses opaque black 2px boundaries: a frame around the bottom bar and separators
 below the app header and resource navigation; keep these independent of shadows or gray fills. Reader tabs
 are browsable as visual cards and by swipe. Sources are in docs/MOBILE-DESIGN.md.
@@ -71,8 +72,9 @@ semantics and cover fast flings, reflow and disabling/re-enabling semantics. Fra
 build/raster values alone miss semantic work after compositing; verify fast release-device
 gestures and post-release scrolling with native thread traces and practical feedback.
 
-Word-triggered lexicon lookup is a temporary draggable bottom sheet using the read-only
-Strong API. Keep the source Bible mounted with its scroll position and workspace untouched;
+Word-triggered lexicon lookup is a temporary bottom sheet using the read-only
+Strong API. Reader bottom sheets dismiss on a deliberate downward pull when the touched
+scrollable has reached its start. Content scrolls normally until it reaches that edge. Keep the source Bible mounted with its scroll position and workspace untouched;
 Back and dismiss return to it. Explicit lexicon resources still work as normal tabs. Carry
 source resource, reference, word and wordPosition into lookups. Tab groups use the web
 palette plus visible letters; E-Ink must retain labels without depending on color.
@@ -113,7 +115,10 @@ and isolated by origin and account. On reconnection recheck grants and remove
 revoked packages; an offline device cannot discover revocation until it reconnects.
 Fail closed at authentication boundaries and bind offline startup to the last
 confirmed session. Offline writes stay unavailable; saved reading positions and
-display preferences remain account-scoped. See docs/API.md for the package contract.
+display preferences remain account-scoped. Download progress measures received uncompressed
+bytes. Use the server's package size when available and show received bytes on older servers.
+JSON validation and encryption run in a worker isolate without transferring a parsed package
+to the UI isolate. See docs/API.md for the package contract.
 The tab overview ends with an empty plus card; adding it opens the resource chooser without
 creating a persistent empty tab; dropping a tab there moves it to the end. Mehr > Einstellungen offers Textdarstellung with Versweise
 and Fließtext, available to guests too; never put it in the tab overview. Appearance belongs only to Settings;
@@ -168,17 +173,35 @@ normal phone/tablet portrait and landscape sizes. Copying is available through t
 share sheet on Android and iOS; preserve the verse/reference/URL text and iPad popover origin.
 Offer whole-verse marking only; there is no word/partial-marking creation entry or handler.
 Existing partial highlights retain rendering and source-bound deletion without data migration.
-In E-Ink flow text, the next verse begins on a new line after a visible highlight label;
-consecutive highlights without a visible end label continue normally.
-Keep arbitrary highlight/list catalogues in separate choice pages; system Back returns to
-the overview. Preserve the remaining action codes and ordinary Strong-word lookups. Large
+In monochrome E-Ink flow text, the next verse starts on a new line after the visible
+end-of-run highlight label. Color E-Ink draws stronger, opaque colored underlines
+with no trailing labels. E-Ink underlines and the temporary selection use gently
+curved paint paths tied to the shaped glyph bounds. Their variation is stable per
+verse and wrapped line. Normal reading and both E-Ink variants use underlines for
+saved marks. The colored modes adjust lightness for contrast, preserve hue and keep
+neutral swatches, including catalogue grey, achromatic. Selected verses use short
+dashes from the verse number to the end. A saved mark keeps its color while selected,
+and an unmarked verse uses neutral dashes.
+Existing word-range colors are painted on their segment of the same stroke.
+A selection replaces the app's bottom navigation with an inset verse menu that
+reserves body space and stays usable after the verse leaves the viewport. The heading
+lists all selected references and contains the close control. Below it the marking
+styles scroll in their configured order. The outer insets clear rounded display
+corners. The selected style's name appears next to its swatch. Tapping the swatch
+clears an existing whole-verse mark. The last row offers
+collections, notes and sharing. Clearing the selection or pressing Back restores
+navigation in the shell. The Reader owns selection, data and mutations; the shell
+only hosts its published menu. The separate verse menu retains source-bound
+actions. Preserve ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
 The floating Notes destination opens /notes?kind=note after flushing guards, with passage set
-to the visible Reader chapter by default. The library's Aktuelles Kapitel switch can disable
-this; persist that preference per origin/account. Use the existing server passage filter across
-translations, never only filter a loaded page. Explicit manual passage filters remain possible.
-The tab overview has no separate Notes button. Offer
-Notes/Preparations switching in that library; no duplicate Preparations destination in More. Import, template management and preparation
+to the visible Reader chapter by default. Remove the compact chapter chip to disable this,
+or change Aktuelles Kapitel in the filter dialog. Persist that preference per origin/account.
+When enabled in the dialog, the current chapter replaces manual passage, book and translation
+filters. Other filters apply in the same navigation. Use the existing server passage filter across
+translations, never only filter a loaded page.
+The library header offers Notes and Preparations tabs and keeps the trash in its overflow.
+The Reader's tab overview has no separate Notes button. More has no duplicate Preparations destination. Import, template management and preparation
 column editing are excluded from mobile UI; moving documents between existing steps remains.
 Help currently shows a local placeholder, never the web help catalogue. After the app is
 finished, write separate Android/iOS phone/tablet instructions as a later task (docs/TODO.md).
@@ -292,3 +315,30 @@ two-row toolbar or plus button. Device checks cover keyboard/selection/back gest
 dark/light/E-Ink, lists, tables, footnotes, undo and conflicts. iOS device acceptance
 remains separate from Linux checks. The retained native source/reader widgets are
 not a second writer for an active web document.
+
+Die Werkauswahl hat feste Tabs für Bibeln, Kommentare, Lexika und Querverweise.
+Der lokale Werkkatalog enthält ausschließlich Anzeige-Metadaten. Nach Server
+und Konto getrennt speichern und nach Offline-Identitätsprüfung anzeigen.
+Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
+
+Die App blendet ihre Systemleisten ab dem Start aus. Die Kopfleiste nutzt den
+oberen Bildschirmrand, lässt Kameraaussparungen frei und hält seitlichen Abstand
+für abgerundete Ecken. Im Online-Lesefokus ersetzt die live nachgeführte Werk- und
+Stellenangabe das Logo. Die bisherige Werkzeile samt Werkmenü fällt weg. Die
+Stellenangabe bewegt sich zwischen der gemessenen Reader-Zeile und einem freien
+Platz neben der Kamera. Die Kopfleiste behält dabei ihre Höhe.
+Ein Tipp auf die Stellenangabe blendet die Lesemenüs wieder ein. Die Positionsmeldung
+an die Kopfleiste bleibt von Speicherablauf und übriger Navigation getrennt.
+Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.
+Der Scrollcontroller des Readers bleibt eingebunden. Die Animation gilt auch für
+E-Ink und berücksichtigt die Systemeinstellung für reduzierte Bewegung.
+
+In reader bottom sheets, a downward gesture at the top scroll boundary drives the same
+route animation as the native sheet handle. Keep the content at its scroll boundary
+while the complete sheet moves. A short drag settles the route back in place.
+A completed drag slides out from the released position, including in E-Ink mode.
+System reduced motion remains effective.
+
+Online chapter streams preload in the direction of a user scroll, including a
+pull at either clamped edge. The anchored center sliver stays on the same verse
+when earlier chapters are prepended. Each failed edge keeps its own manual retry.

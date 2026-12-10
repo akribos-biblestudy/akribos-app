@@ -16,6 +16,8 @@ import 'features/account/auth_screen.dart';
 import 'features/collections/collections_screen.dart';
 import 'features/documents/documents_screen.dart';
 import 'features/help/help_screen.dart';
+import 'features/reader/reading_scroll.dart';
+import 'features/reader/reader_verse_action_bar.dart';
 import 'features/reader/reader_screen.dart';
 import 'features/reader/offline_reader_screen.dart';
 import 'features/reader/offline_resource_manager.dart';
@@ -24,10 +26,12 @@ import 'features/reader/offline_resources_screen.dart';
 import 'features/reader/reader_state.dart';
 import 'features/reader/reader_companion.dart';
 import 'features/reader/reader_local_store.dart';
+import 'features/reader/reader_metadata_cache.dart';
 import 'features/reader/reader_controller.dart';
 import 'features/reader/books.dart';
 import 'theme/akribos_theme.dart';
 import 'widgets/floating_navigation.dart';
+import 'widgets/fullscreen_app_bar.dart';
 import 'features/search/search_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'widgets/common.dart';
@@ -74,6 +78,7 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
   final _shellKey = GlobalKey<_AppShellState>();
   ThemeMode _theme = ThemeMode.system;
   bool _eInk = false;
+  bool _eInkColor = false;
   @override
   void initState() {
     super.initState();
@@ -97,6 +102,7 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
           orElse: () => ThemeMode.system,
         );
         _eInk = preferences.getBool('eInk') ?? false;
+        _eInkColor = preferences.getBool('eInkColor') ?? false;
       });
     }
   }
@@ -122,6 +128,13 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
     SharedPreferences.getInstance().then((p) => p.setBool('eInk', enabled));
   }
 
+  void _setEInkColor(bool enabled) {
+    setState(() => _eInkColor = enabled);
+    SharedPreferences.getInstance().then(
+      (p) => p.setBool('eInkColor', enabled),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -137,7 +150,7 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
     locale: const Locale('de'),
     supportedLocales: const [Locale('de'), Locale('en')],
     localizationsDelegates: const [...GlobalMaterialLocalizations.delegates],
-    theme: appTheme(Brightness.light, eInk: _eInk),
+    theme: appTheme(Brightness.light, eInk: _eInk, eInkColor: _eInkColor),
     darkTheme: appTheme(Brightness.dark),
     themeMode: _eInk ? ThemeMode.light : _theme,
     builder: (context, child) => AppScope(
@@ -157,6 +170,8 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
       themeMode: _theme,
       eInk: _eInk,
       setEInk: _setEInk,
+      eInkColor: _eInkColor,
+      setEInkColor: _setEInkColor,
       updates: _updates,
       openUpdateStore: () async {
         await _shellKey.currentState?._openUpdateStore();
@@ -177,13 +192,18 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
       enableLinks: widget.enableLinks,
       eInk: _eInk,
       setEInk: _setEInk,
+      eInkColor: _eInkColor,
+      setEInkColor: _setEInkColor,
       updates: _updates,
     ),
   );
 }
 
-ThemeData appTheme(Brightness brightness, {bool eInk = false}) =>
-    buildAkribosTheme(brightness, eInk: eInk);
+ThemeData appTheme(
+  Brightness brightness, {
+  bool eInk = false,
+  bool eInkColor = false,
+}) => buildAkribosTheme(brightness, eInk: eInk, eInkColor: eInkColor);
 
 class _AppShell extends StatefulWidget {
   const _AppShell({
@@ -194,22 +214,120 @@ class _AppShell extends StatefulWidget {
     required this.enableLinks,
     required this.eInk,
     required this.setEInk,
+    required this.eInkColor,
+    required this.setEInkColor,
     required this.updates,
   });
   final AppApi api;
   final ThemeMode themeMode;
   final void Function(ThemeMode) setTheme;
-  final bool enableLinks, eInk;
-  final void Function(bool) setEInk;
+  final bool enableLinks, eInk, eInkColor;
+  final void Function(bool) setEInk, setEInkColor;
   final AppUpdateController updates;
   @override
   State<_AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
+class _AppShellState extends State<_AppShell>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   String _path = '/';
   final List<String> _history = [];
+  static const _readingSystemUi = MethodChannel('de.akribos.app/reading');
+  bool _focusedReading = false;
+  bool _hasVerseSelection = false;
+  final _readingBody = GlobalKey();
+  final _readingLocationSlot = GlobalKey();
+  Rect? _readingLocationFrom;
+  late final AnimationController _readingLocationAnimation;
+
+  Future<void> _applyReadingSystemUi(bool focused) async {
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await _readingSystemUi.invokeMethod<void>('setFocused', focused);
+      } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+        await SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: focused ? [] : SystemUiOverlay.values,
+        );
+      }
+    } on MissingPluginException {
+      // The app chrome still works in widget tests and on unsupported hosts.
+    }
+  }
+
+  void _setFocusedReading(bool focused) {
+    if (!mounted || _focusedReading == focused) return;
+    if (focused && _offlinePackages == null && _activeBranch != 0) return;
+    if (focused && _readingLocationAnimation.isDismissed) {
+      _readingLocationFrom = _locationBounds(
+        _readerController.readingLocationOrigin,
+      );
+    }
+    setState(() => _focusedReading = focused);
+    if (_offlinePackages != null) {
+      _readingLocationAnimation.value = 0;
+      return;
+    }
+    _readerController.readingLocationInFlight.value = true;
+    if (View.of(context)
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      _readingLocationAnimation.value = focused ? 1 : 0;
+    } else if (focused) {
+      _readingLocationAnimation.forward();
+    } else {
+      _readingLocationAnimation.reverse();
+    }
+  }
+
+  Rect? _locationBounds(GlobalKey key) {
+    final body = _readingBody.currentContext?.findRenderObject();
+    final child = key.currentContext?.findRenderObject();
+    if (body is! RenderBox ||
+        child is! RenderBox ||
+        !child.attached ||
+        !child.hasSize) {
+      return null;
+    }
+    return child.localToGlobal(Offset.zero, ancestor: body) & child.size;
+  }
+
+  Widget _movingReadingLocation(Widget title) => Positioned.fill(
+    child: LayoutBuilder(
+      builder: (_, _) => AnimatedBuilder(
+        animation: _readingLocationAnimation,
+        child: title,
+        builder: (_, child) {
+          final destination = _locationBounds(_readingLocationSlot);
+          if (destination == null) return const SizedBox.shrink();
+          final rect = Rect.lerp(
+            _readingLocationFrom ?? destination,
+            destination,
+            Curves.easeInOutCubic.transform(_readingLocationAnimation.value),
+          )!;
+          return Stack(
+            children: [
+              Positioned.fromRect(
+                rect: rect,
+                child: IgnorePointer(ignoring: !_focusedReading, child: child),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+
   final _readerController = ReaderController();
+
+  void _onVerseSelectionChanged() {
+    final active = _readerController.verseSelection.value != null;
+    if (!mounted || active == _hasVerseSelection) return;
+    setState(() => _hasVerseSelection = active);
+    if (!active && _activeBranch == 0) _setFocusedReading(false);
+  }
+
   final _branchPaths = <int, String>{
     0: '/',
     1: '/search',
@@ -236,7 +354,10 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   String _notesPreferenceKey(String owner) =>
       'akribos.notes.chapter.${Uri.encodeComponent(widget.api.origin.origin)}.${Uri.encodeComponent(owner)}';
 
-  Future<void> _setNotesChapterEnabled(bool enabled) async {
+  Future<void> _setNotesChapterEnabled(
+    bool enabled, {
+    Map<String, String>? filters,
+  }) async {
     if (!await _flushBranch() || !mounted) return;
     final owner = _sessionOwner;
     try {
@@ -244,11 +365,13 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
       await preferences.setBool(_notesPreferenceKey(owner ?? ''), enabled);
       if (!mounted || owner != _sessionOwner) return;
       setState(() => _notesChapterEnabled = enabled);
-      final params = {...Uri.parse(_path).queryParameters}
-        ..remove('passage')
-        ..remove('book')
-        ..remove('resource')
-        ..remove('page');
+      final params =
+          filters ??
+          ({...Uri.parse(_path).queryParameters}
+            ..remove('passage')
+            ..remove('book')
+            ..remove('resource')
+            ..remove('page'));
       await _open(Uri(path: '/notes', queryParameters: params).toString());
     } catch (error) {
       if (mounted) showError(context, error);
@@ -260,6 +383,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   bool _ready = false, _started = false;
   Object? _error;
   List<Json>? _offlinePackages;
+  List<Json> _offlineCatalog = const [];
   OfflineResourceManager? _offlineManager;
   OfflineResourceStore? _offlinePositionStore;
   Json? _offlinePosition;
@@ -284,6 +408,18 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _readerController.verseSelection.addListener(_onVerseSelectionChanged);
+    _readingLocationAnimation =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 260),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.dismissed && mounted) {
+            _readerController.readingLocationInFlight.value = false;
+            setState(() {});
+          }
+        });
+    unawaited(_applyReadingSystemUi(true));
     WidgetsBinding.instance.addObserver(this);
     widget.api.onReaderConnectionFailure = () {
       _readerFailurePending = true;
@@ -324,6 +460,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _start() async {
+    _setFocusedReading(false);
     if (_offlinePackages != null) {
       await _resumeOffline(manual: true);
       return;
@@ -650,6 +787,9 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
       }
       // Authentication can change while encrypted storage is being read. Recheck
       // both the marker and the cookie before presenting any loaded text.
+      final catalog = asMaps(
+        await ReaderMetadataCache(widget.api.origin, owner).read('catalog'),
+      );
       final currentIdentity = await identityStore.read();
       checkSession();
       final currentFingerprint = await widget.api.offlineSessionFingerprint();
@@ -691,6 +831,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
         _offlineFontScale = asInt(identity['fontScale'], 100) / 100;
         _offlineVersePerLine = preferences?['versePerLine'] == true;
         _offlinePackages = packages;
+        _offlineCatalog = catalog;
       });
       _offlineProbe?.cancel();
       _offlineProbe = Timer.periodic(
@@ -881,6 +1022,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _authenticationChanged() {
+    _setFocusedReading(false);
     final wasOffline = _offlinePackages != null;
     final precedingRefresh = _refreshing;
     final generation = ++_bootstrapGeneration;
@@ -1054,6 +1196,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     bool record = true,
     bool preserveReader = false,
   }) async {
+    _setFocusedReading(false);
     try {
       final uri = widget.api.safeUri(path);
       var target = mobileDocumentPath(
@@ -1150,6 +1293,9 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_applyReadingSystemUi(true));
+    }
     if (state == AppLifecycleState.resumed && _offlinePackages != null) {
       unawaited(_resumeOffline());
       return;
@@ -1408,6 +1554,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    unawaited(_applyReadingSystemUi(false));
     _removeOfflineCheckOverlay();
     if (_automaticBlockAttached) {
       _automaticBlock?.remove();
@@ -1418,6 +1565,8 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     widget.api.onReaderConnectionFailure = null;
     widget.api.onReaderConnectionRestored = null;
     _links?.cancel();
+    _readingLocationAnimation.dispose();
+    _readerController.verseSelection.removeListener(_onVerseSelectionChanged);
     _readerController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -1521,6 +1670,8 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
       themeMode: widget.themeMode,
       eInk: widget.eInk,
       setEInk: widget.setEInk,
+      eInkColor: widget.eInkColor,
+      setEInkColor: widget.setEInkColor,
       notesChapter: _notesChapter,
       notesChapterEnabled: _notesChapterEnabled,
       setNotesChapterEnabled: _setNotesChapterEnabled,
@@ -1535,6 +1686,8 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
                   path: path,
                   controller: _readerController,
                   active: _activeBranch == 0,
+                  focusedReading: _focusedReading,
+                  onReadingFocusChanged: _setFocusedReading,
                 )
               : _screen(context, path),
         ),
@@ -1545,192 +1698,307 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (_offlinePackages != null) {
-      return Scaffold(
-        body: SafeArea(
-          child: Stack(
-            children: [
-              AbsorbPointer(
-                absorbing: _offlineRechecking,
-                child: ExcludeSemantics(
-                  excluding: _offlineRechecking,
-                  child: Column(
-                    children: [
-                      TextButton.icon(
-                        onPressed: _start,
-                        icon: const Icon(Icons.wifi),
-                        label: const Text('Online erneut verbinden'),
-                      ),
-                      Expanded(
-                        child: OfflineReaderScreen(
-                          packages: _offlinePackages!,
-                          eInk: widget.eInk,
-                          initialResourceId:
-                              _offlinePosition?['resourceId'] as String?,
-                          initialReference:
-                              _offlinePosition?['reference'] is Map
-                              ? asMap(_offlinePosition!['reference'])
-                              : null,
-                          fontScale: _offlineFontScale,
-                          versePerLine: _offlineVersePerLine,
-                          onPositionChanged: (resource, reference) {
-                            final store = _offlinePositionStore;
-                            if (store == null) return;
-                            _offlinePosition = {
-                              'resourceId': resource,
-                              'reference': Map.of(reference),
-                            };
-                            _offlinePositionDraft = (
-                              resource,
-                              Map.of(reference),
-                            );
-                            final task = _saveOfflinePosition();
-                            task.catchError((Object error) {
-                              if (mounted) {
-                                showError(
-                                  this.context,
-                                  'Die Offline-Lesestelle konnte nicht gespeichert werden: $error',
-                                );
-                              }
-                            });
-                            _offlinePositionSaving = task;
-                          },
+      return PopScope(
+        canPop: !_focusedReading,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _focusedReading) _setFocusedReading(false);
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: Stack(
+              children: [
+                AbsorbPointer(
+                  absorbing: _offlineRechecking,
+                  child: ExcludeSemantics(
+                    excluding: _offlineRechecking,
+                    child: Column(
+                      children: [
+                        ReadingChrome(
+                          visible: !_focusedReading,
+                          child: TextButton.icon(
+                            onPressed: _start,
+                            icon: const Icon(Icons.wifi),
+                            label: const Text('Online erneut verbinden'),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_offlineRechecking)
-                Positioned.fill(
-                  child: ColoredBox(
-                    color: Theme.of(context).colorScheme.surface,
-                    child: const Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(),
-                          SizedBox(height: 16),
-                          Text('Offline-Freigaben werden geprüft …'),
-                        ],
-                      ),
+                        Expanded(
+                          child: OfflineReaderScreen(
+                            packages: _offlinePackages!,
+                            catalog: _offlineCatalog,
+                            focusedReading: _focusedReading,
+                            onReadingFocusChanged: _setFocusedReading,
+                            eInk: widget.eInk,
+                            initialResourceId:
+                                _offlinePosition?['resourceId'] as String?,
+                            initialReference:
+                                _offlinePosition?['reference'] is Map
+                                ? asMap(_offlinePosition!['reference'])
+                                : null,
+                            fontScale: _offlineFontScale,
+                            versePerLine: _offlineVersePerLine,
+                            onPositionChanged: (resource, reference) {
+                              final store = _offlinePositionStore;
+                              if (store == null) return;
+                              _offlinePosition = {
+                                'resourceId': resource,
+                                'reference': Map.of(reference),
+                              };
+                              _offlinePositionDraft = (
+                                resource,
+                                Map.of(reference),
+                              );
+                              final task = _saveOfflinePosition();
+                              task.catchError((Object error) {
+                                if (mounted) {
+                                  showError(
+                                    this.context,
+                                    'Die Offline-Lesestelle konnte nicht gespeichert werden: $error',
+                                  );
+                                }
+                              });
+                              _offlinePositionSaving = task;
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-            ],
+                if (_offlineRechecking)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Theme.of(context).colorScheme.surface,
+                      child: const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(),
+                            SizedBox(height: 16),
+                            Text('Offline-Freigaben werden geprüft …'),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       );
     }
     final user = asMap(widget.api.bootstrap['user']);
     final scheme = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: _history.isEmpty && !_hasGuard,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _back();
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight: 52,
-          titleSpacing: 16,
-          title: Semantics(
-            label: 'Akribos – Lesen',
+    final readingTitle = ValueListenableBuilder(
+      valueListenable: _readerController.readingLocation,
+      builder: (context, location, _) {
+        final reference = location.reference.isEmpty
+            ? ''
+            : referenceLabel(location.reference);
+        final title = location.title.isEmpty ? 'Lesen' : location.title;
+        final label = reference.isEmpty ? title : '$title · $reference';
+        final style = TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.primary,
+        );
+        return Tooltip(
+          message: 'Lesemenüs einblenden',
+          child: Semantics(
+            label: label,
             button: true,
+            onTap: () => _setFocusedReading(false),
+            excludeSemantics: true,
             child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: _ready
-                  ? () => _open(_branchPaths[0]!, preserveReader: true)
-                  : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Image.asset(
-                  'assets/brand/wordmark.png',
-                  width: 108,
-                  height: 29,
-                  fit: BoxFit.contain,
-                  color: widget.eInk ? Colors.black : null,
-                  excludeFromSemantics: true,
+              onTap: () => _setFocusedReading(false),
+              child: LayoutBuilder(
+                builder: (_, constraints) => Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        reference.isEmpty ? title : '$title ·',
+                        style: style,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (reference.isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * .72,
+                        ),
+                        child: Text(
+                          reference,
+                          style: style,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
           ),
-          leading: _history.isNotEmpty && _activeBranch != 0
-              ? IconButton(
-                  tooltip: 'Zurück',
-                  onPressed: _back,
-                  icon: const Icon(Icons.arrow_back, size: 22),
-                )
+        );
+      },
+    );
+    final header = FullscreenAppBar(
+      visible: !_focusedReading,
+      readingSlot: _readingLocationSlot,
+      title: Semantics(
+        label: 'Akribos – Lesen',
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: _ready
+              ? () => _open(_branchPaths[0]!, preserveReader: true)
               : null,
-          actions: [
-            IconButton(
-              tooltip: user.isEmpty ? 'Anmelden' : 'Konto',
-              onPressed: _ready
-                  ? () => _open(user.isEmpty ? '/login' : '/account')
-                  : null,
-              icon: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.person_outline_rounded, size: 19),
-              ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9.5),
+            child: Image.asset(
+              'assets/brand/wordmark.png',
+              width: 108,
+              height: 29,
+              fit: BoxFit.contain,
+              color: widget.eInk ? Colors.black : null,
+              excludeFromSemantics: true,
             ),
-            const SizedBox(width: 8),
-          ],
+          ),
         ),
-        body: SafeArea(
-          bottom: false,
-          child: !_ready
-              ? _startup(context)
-              : Column(
-                  children: [
-                    const AppUpdateNotice(),
-                    Expanded(
-                      child: IndexedStack(
-                        index: _activeBranch,
-                        children: List.generate(4, _branchScreen),
+      ),
+      back:
+          _history.isNotEmpty &&
+              _activeBranch != 0 &&
+              !const {
+                '/search',
+                '/notes',
+                '/menu',
+              }.contains(Uri.parse(_path).path)
+          ? IconButton(
+              tooltip: 'Zurück',
+              onPressed: _back,
+              icon: const Icon(Icons.arrow_back, size: 22),
+            )
+          : null,
+      account: IconButton(
+        tooltip: user.isEmpty ? 'Anmelden' : 'Konto',
+        onPressed: _ready
+            ? () => _open(user.isEmpty ? '/login' : '/account')
+            : null,
+        icon: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.person_outline_rounded, size: 19),
+        ),
+      ),
+    );
+    return PopScope(
+      canPop:
+          _history.isEmpty &&
+          !_hasGuard &&
+          !_focusedReading &&
+          !_hasVerseSelection,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_hasVerseSelection) {
+          _readerController.verseSelection.value?.onDismiss?.call();
+        } else if (_focusedReading) {
+          _setFocusedReading(false);
+        } else {
+          _back();
+        }
+      },
+      child: Scaffold(
+        body: Stack(
+          key: _readingBody,
+          fit: StackFit.expand,
+          children: [
+            Column(
+              children: [
+                header,
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: SafeArea(
+                      top: false,
+                      bottom: _focusedReading && !_hasVerseSelection,
+                      child: Column(
+                        children: [
+                          if (_ready)
+                            ReadingChrome(
+                              visible: !_focusedReading,
+                              child: const AppUpdateNotice(),
+                            ),
+                          Expanded(
+                            child: !_ready
+                                ? _startup(context)
+                                : IndexedStack(
+                                    index: _activeBranch,
+                                    children: List.generate(4, _branchScreen),
+                                  ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
+              ],
+            ),
+            if (_focusedReading || _readingLocationAnimation.isAnimating)
+              _movingReadingLocation(readingTitle),
+          ],
         ),
-        bottomNavigationBar: _ready
-            ? ListenableBuilder(
-                listenable: _readerController,
-                builder: (context, _) => FloatingNavigationBar(
-                  selectedIndex: _selected,
-                  onSelected: _select,
-                  eInk: widget.eInk,
-                  destinations: [
-                    const FloatingNavigationDestination(
-                      label: 'Lesen',
-                      icon: Icon(Icons.menu_book_outlined),
-                      selectedIcon: Icon(Icons.menu_book_rounded),
-                    ),
-                    const FloatingNavigationDestination(
-                      label: 'Suchen',
-                      icon: Icon(Icons.search_rounded),
-                    ),
-                    FloatingNavigationDestination(
-                      label: 'Tabs',
-                      semanticLabel:
-                          'Tabs, ${_readerController.tabCount} geöffnet',
-                      icon: _TabCountIcon(count: _readerController.tabCount),
-                    ),
-                    const FloatingNavigationDestination(
-                      label: 'Notizen',
-                      icon: Icon(Icons.edit_note_outlined),
-                      selectedIcon: Icon(Icons.edit_note_rounded),
-                    ),
-                    const FloatingNavigationDestination(
-                      label: 'Mehr',
-                      icon: Icon(Icons.more_horiz_rounded),
-                    ),
-                  ],
-                ),
-              )
-            : null,
+        bottomNavigationBar: ValueListenableBuilder(
+          valueListenable: _readerController.verseSelection,
+          builder: (_, selection, navigation) =>
+              _activeBranch == 0 && selection != null
+              ? ReaderVerseActionBar(selection: selection)
+              : navigation!,
+          child: ReadingChrome(
+            visible: _ready && !_focusedReading,
+            alignment: Alignment.bottomCenter,
+            child: ListenableBuilder(
+              listenable: _readerController,
+              builder: (context, _) => FloatingNavigationBar(
+                selectedIndex: _selected,
+                onSelected: _select,
+                eInk: widget.eInk,
+                destinations: [
+                  const FloatingNavigationDestination(
+                    label: 'Lesen',
+                    icon: Icon(Icons.menu_book_outlined),
+                    selectedIcon: Icon(Icons.menu_book_rounded),
+                  ),
+                  const FloatingNavigationDestination(
+                    label: 'Suchen',
+                    icon: Icon(Icons.search_rounded),
+                  ),
+                  FloatingNavigationDestination(
+                    label: 'Tabs',
+                    semanticLabel:
+                        'Tabs, ${_readerController.tabCount} geöffnet',
+                    icon: _TabCountIcon(count: _readerController.tabCount),
+                  ),
+                  const FloatingNavigationDestination(
+                    label: 'Notizen',
+                    icon: Icon(Icons.edit_note_outlined),
+                    selectedIcon: Icon(Icons.edit_note_rounded),
+                  ),
+                  const FloatingNavigationDestination(
+                    label: 'Mehr',
+                    icon: Icon(Icons.more_horiz_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -59,6 +59,10 @@ Die getrennte Schnittstelle `/api/v1` und deren API-Key-/Lizenzregeln bleiben un
 | `GET /api/app/page?path=/notes%3Fkind%3Dnote` | Notizbibliothek als JSON laden; der innere Pfad einschließlich Query wird URL-kodiert |
 | `POST /api/app/action?path=/notes&action=create` | Eine ausdrücklich freigegebene bestehende Formularaktion ausführen |
 
+Die Paketantworten geben mit `x-akribos-package-bytes` die exakte Länge des
+unkomprimierten JSON-Bodys an. Ohne bekannte Gesamtgröße zeigt die App die
+bereits empfangene Datenmenge.
+
 Die App prüft beim Wiederverbinden beide Offline-Kataloge getrennt. Ein bereits bestätigter
 v1-Entzug entfernt das betreffende Paket auch dann, wenn der anschließende v2-Abruf scheitert.
 Sind gespeicherte Lexika nicht prüfbar, bleibt ihr verschlüsseltes Paket erhalten, aber die
@@ -227,3 +231,17 @@ Reader-Workspace-Auflösung, Browser-Tab-Initialisierung, Analytics und Webnavig
 sind für diese Route ausgeschaltet. Theme/Schriftgröße/E-Ink sind reine Anzeigeparameter.
 Native Navigation wartet auf Flush und Entwurfssicherung; Metadaten-/Anlagenänderungen
 reservieren zuvor die Web-Speicherqueue und geben die neue Revision zurück.
+
+Die native Werkauswahl zeigt die zuletzt empfangenen Werkmetadaten sofort und
+aktualisiert sie aus dem Bootstrap im Hintergrund. Die Reihenfolge innerhalb der
+Werkgruppen stammt vom Server. Gespeicherte Metadaten sind verschlüsselt nach
+Origin und Konto getrennt und offline nach bestätigter lokaler Identität sichtbar.
+Nur tatsächlich heruntergeladene und für die Offline-Lesung zugelassene Pakete
+lassen sich offline öffnen. Online prüft der Server die aktuellen Leserechte
+beim Öffnen eines Werks.
+
+Die native Buch- und Kapitelauswahl zeigt pro Werk die zuletzt geladene
+Navigationsliste sofort und aktualisiert sie im Hintergrund. Die App lädt die
+Liste eines sichtbaren Werks ohne Cache beim Lesen vor. 401, 403 und 404
+verwerfen die gespeicherte Liste. Heruntergeladene Werke beziehen die verfügbaren
+Kapitel direkt aus ihrem Offline-Paket.

@@ -4,6 +4,7 @@ import '../../core/app_scope.dart';
 import '../../core/json.dart';
 import '../search/search_screen.dart';
 import 'books.dart';
+import 'reader_bottom_sheet.dart';
 
 /// Reuse the dictionary explicitly chosen for this link group without changing
 /// its tab. An empty id lets the read-only Strong endpoint choose its default.
@@ -46,12 +47,11 @@ Future<Json?> showReaderLexiconSheet(
 }) async {
   final scope = AppScope.of(context);
   ModalRoute<dynamic>? sheetRoute;
-  final result = await showModalBottomSheet<Json>(
+  final result = await showReaderBottomSheet<Json>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    sheetAnimationStyle: scope.eInk ? AnimationStyle.noAnimation : null,
     constraints: const BoxConstraints(maxWidth: 960),
     builder: (sheetContext) {
       sheetRoute = ModalRoute.of(sheetContext);
@@ -92,7 +92,13 @@ class _ReaderLexiconSheet extends StatefulWidget {
 class _ReaderLexiconSheetState extends State<_ReaderLexiconSheet> {
   late String _strong = widget.strong;
   late Json _tab = _studyTab();
-  ScrollController? _scrollController;
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   Json _studyTab() => {
     'lookup': _strong,
@@ -115,7 +121,7 @@ class _ReaderLexiconSheetState extends State<_ReaderLexiconSheet> {
         ? null
         : RegExp(r'^/([GH]\d+)/?$').firstMatch(uri.path);
     if (match != null) {
-      if (_scrollController?.hasClients == true) _scrollController!.jumpTo(0);
+      if (_scrollController.hasClients) _scrollController.jumpTo(0);
       setState(() {
         _strong = match[1]!;
         _tab = _studyTab();
@@ -136,57 +142,54 @@ class _ReaderLexiconSheetState extends State<_ReaderLexiconSheet> {
     themeMode: widget.scope.themeMode,
     eInk: widget.scope.eInk,
     setEInk: widget.scope.setEInk,
-    child: DraggableScrollableSheet(
-      initialChildSize: .92,
-      minChildSize: .35,
-      maxChildSize: .96,
-      expand: false,
-      builder: (context, controller) {
-        _scrollController = controller;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 16, right: 4, bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Lexikon · $_strong',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          '„${widget.word}“ · ${referenceLabel(widget.reference)}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+    eInkColor: widget.scope.eInkColor,
+    setEInkColor: widget.scope.setEInkColor,
+    child: FractionallySizedBox(
+      key: const ValueKey('reader-lexicon-sheet'),
+      heightFactor: .92,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 16, right: 4, bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Lexikon · $_strong',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        '„${widget.word}“ · ${referenceLabel(widget.reference)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Lexikon schließen',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
+                ),
+                IconButton(
+                  tooltip: 'Lexikon schließen',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: LexiconStudy(
-                key: ValueKey(_strong),
-                tab: _tab,
-                entry: const {},
-                scrollController: controller,
-                onOpen: (reference) =>
-                    Navigator.pop(context, {'reference': reference}),
-              ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: LexiconStudy(
+              key: ValueKey(_strong),
+              tab: _tab,
+              entry: const {},
+              scrollController: _scrollController,
+              onOpen: (reference) =>
+                  Navigator.pop(context, {'reference': reference}),
             ),
-          ],
-        );
-      },
+          ),
+        ],
+      ),
     ),
   );
 }

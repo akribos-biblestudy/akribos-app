@@ -164,6 +164,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: scope.eInk,
                   onChanged: scope.setEInk,
                 ),
+                if (scope.eInk)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (label, color) in const [
+                        ('Schwarzweiß', false),
+                        ('Farb-E-Ink', true),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: scope.eInkColor == color,
+                          onSelected: scope.setEInkColor == null
+                              ? null
+                              : (_) => scope.setEInkColor!(color),
+                        ),
+                    ],
+                  ),
               ],
             ),
             if (asMap(scope.api.bootstrap['user']).isNotEmpty)

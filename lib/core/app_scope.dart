@@ -15,6 +15,8 @@ class AppScope extends InheritedWidget {
     required this.themeMode,
     this.eInk = false,
     this.setEInk,
+    this.eInkColor = false,
+    this.setEInkColor,
     this.notesChapter = '',
     this.notesChapterEnabled = true,
     this.setNotesChapterEnabled,
@@ -24,7 +26,8 @@ class AppScope extends InheritedWidget {
   });
   final String notesChapter;
   final bool notesChapterEnabled;
-  final Future<void> Function(bool)? setNotesChapterEnabled;
+  final Future<void> Function(bool, {Map<String, String>? filters})?
+  setNotesChapterEnabled;
   final AppUpdateController? updates;
   final Future<void> Function()? openUpdateStore;
   final AppApi api;
@@ -39,8 +42,8 @@ class AppScope extends InheritedWidget {
   setNavigationGuard;
   final void Function(ThemeMode mode) setTheme;
   final ThemeMode themeMode;
-  final bool eInk;
-  final void Function(bool enabled)? setEInk;
+  final bool eInk, eInkColor;
+  final void Function(bool enabled)? setEInk, setEInkColor;
   static AppScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppScope>()!;
   @override
@@ -54,6 +57,8 @@ class AppScope extends InheritedWidget {
       themeMode != oldWidget.themeMode ||
       eInk != oldWidget.eInk ||
       setEInk != oldWidget.setEInk ||
+      eInkColor != oldWidget.eInkColor ||
+      setEInkColor != oldWidget.setEInkColor ||
       notesChapter != oldWidget.notesChapter ||
       notesChapterEnabled != oldWidget.notesChapterEnabled ||
       setNotesChapterEnabled != oldWidget.setNotesChapterEnabled ||

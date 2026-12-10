@@ -17,11 +17,12 @@ class LexiconApi extends ReaderApi {
   LexiconApi(super.data);
   final gets = <String>[];
   bool fail = false;
+  int hitCount = 1;
   Completer<void>? relatedArticle;
   @override
   Future<dynamic> get(String path) async {
-    gets.add(path);
     if (!path.startsWith('/api/strong/')) return super.get(path);
+    gets.add(path);
     if (fail) throw const ApiException('Lexikon derzeit nicht erreichbar');
     final strong = Uri.parse(path).pathSegments.last;
     if (strong == 'G25') await relatedArticle?.future;
@@ -35,14 +36,15 @@ class LexiconApi extends ReaderApi {
       },
       'occurrences': {
         'occurrences': [
-          {
-            'book': 43,
-            'chapter': 3,
-            'verse': 16,
-            'segments': ['Denn also hat Gott die Welt geliebt.'],
-          },
+          for (var index = 0; index < hitCount; index++)
+            {
+              'book': 43,
+              'chapter': 3,
+              'verse': 16 + index,
+              'segments': ['Denn also hat Gott die Welt geliebt.'],
+            },
         ],
-        'total': 1,
+        'total': hitCount,
         'page': 1,
         'pageCount': 1,
       },
@@ -92,7 +94,9 @@ void main() {
       expect(query['ref'], startsWith('Joh1,'));
       expect(find.text('Lexikon · G26'), findsOneWidget);
       expect(
-        tester.getSize(find.byType(DraggableScrollableSheet)).height,
+        tester
+            .getSize(find.byKey(const ValueKey('reader-lexicon-sheet')))
+            .height,
         greaterThan(700),
       );
       expect(controller.tabCount, 1);
@@ -102,7 +106,7 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(DraggableScrollableSheet), findsNothing);
+      expect(find.byKey(const ValueKey('reader-lexicon-sheet')), findsNothing);
       final restored = tester.widget<CustomScrollView>(
         find.byType(CustomScrollView),
       );
@@ -123,7 +127,7 @@ void main() {
     tester,
   ) async {
     phoneSize(tester);
-    final api = LexiconApi(readerFixture());
+    final api = LexiconApi(readerFixture())..hitCount = 20;
     await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
     await tester.pumpAndSettle();
     await openWord(tester);
@@ -131,11 +135,76 @@ void main() {
       of: find.byType(LexiconStudy),
       matching: find.byType(ListView),
     );
-    await tester.fling(content, const Offset(0, 720), 1400);
+    final start = tester.getCenter(content);
+    final controller = tester.widget<ListView>(content).controller!;
+    controller.jumpTo(500);
+    await tester.pump();
+    await tester.dragFrom(start, const Offset(0, 130));
     await tester.pumpAndSettle();
-    expect(find.byType(DraggableScrollableSheet), findsNothing);
+    expect(controller.offset, greaterThan(0));
+    expect(find.text('Lexikon · G26'), findsOneWidget);
+    controller.jumpTo(0);
+    await tester.pump();
+
+    await tester.dragFrom(start, const Offset(0, 40));
+    await tester.pumpAndSettle();
+    expect(find.text('Lexikon · G26'), findsOneWidget);
+    final header = find.text('Lexikon · G26');
+    final sheet = find.byType(BottomSheet);
+    final sheetTop = tester.getTopLeft(sheet).dy;
+    final headerTop = tester.getTopLeft(header).dy;
+    final contentTop = tester.getTopLeft(content).dy;
+    final pull = await tester.startGesture(start);
+    await pull.moveBy(const Offset(0, 25));
+    await pull.moveBy(const Offset(0, 110));
+    await tester.pump();
+    final distance = tester.getTopLeft(sheet).dy - sheetTop;
+    expect(distance, greaterThan(100));
+    expect(tester.getTopLeft(header).dy - headerTop, closeTo(distance, 1));
+    expect(tester.getTopLeft(content).dy - contentTop, closeTo(distance, 1));
+    expect(controller.offset, 0);
+    await pull.moveBy(const Offset(0, -55));
+    await tester.pump();
+    expect(tester.getTopLeft(sheet).dy - sheetTop, closeTo(distance - 55, 1));
+    expect(controller.offset, 0);
+    await pull.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(tester.getTopLeft(sheet).dy - sheetTop, closeTo(distance + 5, 1));
+    await pull.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reader-lexicon-sheet')), findsNothing);
     expect(api.actions, isEmpty);
     expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('color E-Ink completes a released swipe with a slide out', (
+    tester,
+  ) async {
+    phoneSize(tester);
+    final api = LexiconApi(readerFixture())..hitCount = 20;
+    await tester.pumpWidget(
+      app(api, const ReaderScreen(path: '/Joh1'), eInk: true, eInkColor: true),
+    );
+    await tester.pumpAndSettle();
+    await openWord(tester);
+    final sheet = find.byType(BottomSheet);
+    final content = find.descendant(
+      of: find.byType(LexiconStudy),
+      matching: find.byType(ListView),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(content));
+    await gesture.moveBy(const Offset(0, 25));
+    await gesture.moveBy(const Offset(0, 95));
+    await tester.pump();
+    final releasedAt = tester.getTopLeft(sheet).dy;
+    await gesture.up();
+    await tester.pump();
+    expect(tester.getTopLeft(sheet).dy, closeTo(releasedAt, 1));
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(tester.getTopLeft(sheet).dy, greaterThan(releasedAt + 5));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -184,7 +253,7 @@ void main() {
       final study = tester.widget<LexiconStudy>(find.byType(LexiconStudy));
       study.onOpen({'book': 43, 'chapter': 3, 'verse': 16});
       await tester.pumpAndSettle();
-      expect(find.byType(DraggableScrollableSheet), findsNothing);
+      expect(find.byKey(const ValueKey('reader-lexicon-sheet')), findsNothing);
       expect(api.actions.single['action'], 'openBibleReference');
       expect(asMap(api.actions.single['fields'])['reference'], 'Joh3,16');
       expect(asMap(api.actions.single['fields'])['linkSet'], 'A');
@@ -210,7 +279,7 @@ void main() {
       expect(api.gets.length, 2);
       await tester.tap(find.byTooltip('Lexikon schließen'));
       await tester.pumpAndSettle();
-      expect(find.byType(DraggableScrollableSheet), findsNothing);
+      expect(find.byKey(const ValueKey('reader-lexicon-sheet')), findsNothing);
       expect(api.actions, isEmpty);
       expect(tester.takeException(), isNull);
     },
@@ -229,7 +298,7 @@ void main() {
           const ReaderScreen(path: '/Joh1'),
           open: (path) async {
             sheetAbsentWhenNavigating = find
-                .byType(DraggableScrollableSheet)
+                .byKey(const ValueKey('reader-lexicon-sheet'))
                 .evaluate()
                 .isEmpty;
             opened.add(path);
@@ -266,7 +335,7 @@ void main() {
     await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
     await tester.pumpAndSettle();
     expect(find.byType(LexiconStudy), findsOneWidget);
-    expect(find.byType(DraggableScrollableSheet), findsNothing);
+    expect(find.byKey(const ValueKey('reader-lexicon-sheet')), findsNothing);
     expect(find.text('Lexikon · Joh1'), findsOneWidget);
     expect(Uri.parse(api.gets.single).queryParameters['lexicon'], 'BIBLE0');
     expect(api.actions, isEmpty);

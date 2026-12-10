@@ -58,7 +58,8 @@ class ReaderGroupBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AkribosThemeTokens.of(context);
-    final monochrome = eInk || tokens.eInk;
+    final highContrast = eInk || tokens.eInk;
+    final monochrome = highContrast && !tokens.eInkColor;
     final brightness = Theme.of(context).brightness;
     final group = ReaderLinkGroupColors.base.containsKey(linkSet)
         ? linkSet
@@ -72,7 +73,7 @@ class ReaderGroupBadge extends StatelessWidget {
     // The web mixes lighten the daytime fills. Black text preserves the exact
     // group color while meeting small-text contrast, unlike white on that fill.
     final ink = monochrome || !dark ? Colors.black : Colors.white;
-    final border = monochrome || selected
+    final border = highContrast || selected
         ? ink
         : ReaderLinkGroupColors.baseColor(group) ?? tokens.line;
 

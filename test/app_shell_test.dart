@@ -12,6 +12,7 @@ import 'package:akribos_app/features/reader/reader_state.dart';
 import 'package:akribos_app/features/reader/reader_local_store.dart';
 import 'package:akribos_app/features/documents/documents_screen.dart';
 import 'package:akribos_app/widgets/floating_navigation.dart';
+import 'package:akribos_app/widgets/fullscreen_app_bar.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -184,6 +185,132 @@ void main() {
       },
     );
   }
+  testWidgets('fullscreen header uses the space beside the camera cutout', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 36);
+    tester.view.viewPadding = const FakeViewPadding(top: 36);
+    const cutout = Rect.fromLTRB(112, 0, 278, 36);
+    tester.view.displayFeatures = const [
+      ui.DisplayFeature(
+        bounds: cutout,
+        type: ui.DisplayFeatureType.cutout,
+        state: ui.DisplayFeatureState.unknown,
+      ),
+    ];
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetDisplayFeatures);
+    final api = _SeedApi();
+    final initial = asMap(
+      asMaps(api.reader['columns']).first['initialChapter'],
+    );
+    final chapter = asMap(initial['chapter']);
+    final row = asMaps(chapter['rows']).first;
+    final cell = asMaps(row['cells']).single;
+    chapter['rows'] = [
+      for (var verse = 1; verse <= 36; verse++)
+        {
+          ...row,
+          'verse': verse,
+          'cells': [
+            {...cell, 'verse': verse, 'verseEnd': null, 'heading': null},
+          ],
+        },
+    ];
+    addTearDown(api.dispose);
+    await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+    await tester.pumpAndSettle();
+
+    final header = find.byType(FullscreenAppBar);
+    final logo = find.bySemanticsLabel('Akribos – Lesen');
+    final account = find.byTooltip('Anmelden');
+    expect(tester.getTopLeft(header).dy, 0);
+    expect(tester.getRect(logo).right, lessThan(cutout.left));
+    expect(tester.getRect(account).left, greaterThan(cutout.right));
+    expect(tester.getRect(logo).left, greaterThanOrEqualTo(16));
+    expect(tester.getRect(account).right, lessThanOrEqualTo(374));
+    expect(tester.getCenter(logo).dy, lessThan(cutout.bottom));
+    expect(tester.getCenter(account).dy, lessThan(cutout.bottom));
+
+    final viewport = find.byType(CustomScrollView).hitTestable().first;
+    final normalTop = tester.getTopLeft(viewport).dy;
+    final logoCenter = tester.getCenter(logo);
+    final headerHeight = tester.getSize(header).height;
+    final originKey = tester
+        .widget<ReaderScreen>(find.byType(ReaderScreen).first)
+        .controller!
+        .readingLocationOrigin;
+    final origin = tester.getCenter(find.byKey(originKey));
+    expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsOneWidget);
+    await tester.drag(viewport, const Offset(0, -180));
+    await tester.pump();
+    final location = find.byTooltip('Lesemenüs einblenden');
+    final flightStart = tester.getCenter(location);
+    await tester.pump(const Duration(milliseconds: 125));
+    final midpoint = tester.getCenter(location);
+    await tester.pumpAndSettle();
+    final destination = tester.getCenter(location);
+    expect(flightStart.dx, closeTo(origin.dx, 1));
+    expect(flightStart.dy, closeTo(origin.dy, 1));
+    expect(midpoint.dx, inExclusiveRange(destination.dx, flightStart.dx));
+    expect(midpoint.dy, inExclusiveRange(destination.dy, flightStart.dy));
+    expect(destination.dy, closeTo(logoCenter.dy, 1));
+    expect(tester.getSize(header).height, headerHeight);
+    expect(
+      tester.getRect(location).left - tester.getRect(header).left,
+      greaterThan(30),
+    );
+    expect(logo, findsNothing);
+    expect(account, findsNothing);
+    expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsNothing);
+    final locationRef = find.descendant(
+      of: location,
+      matching: find.textContaining(RegExp(r'^Joh3,[0-9]+')),
+    );
+    expect(locationRef, findsOneWidget);
+    final referenceText = tester.widget<Text>(locationRef);
+    expect(
+      referenceText.style?.color,
+      Theme.of(tester.element(locationRef)).colorScheme.primary,
+    );
+    expect(
+      find.descendant(of: location, matching: find.text('Testübersetzung ·')),
+      findsOneWidget,
+    );
+    final initialLocation = tester.widget<Text>(locationRef).data;
+    final readingTop = tester.getTopLeft(viewport).dy;
+    expect(readingTop, greaterThanOrEqualTo(cutout.bottom));
+    expect(normalTop - readingTop, greaterThan(40));
+    expect(tester.getRect(location).right, lessThan(cutout.left));
+    expect(tester.getCenter(location).dy, lessThan(cutout.bottom));
+
+    await tester.dragFrom(
+      tester.getBottomLeft(viewport) + const Offset(140, -60),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(locationRef).data, isNot(initialLocation));
+
+    await tester.tap(location);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    final returnMidpoint = tester.getCenter(location);
+    expect(returnMidpoint.dx, inExclusiveRange(destination.dx, origin.dx));
+    expect(returnMidpoint.dy, inExclusiveRange(destination.dy, origin.dy));
+    await tester.pumpAndSettle();
+    expect(logo, findsOneWidget);
+    expect(account, findsOneWidget);
+    expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'section switches retain the reader and search without new page loads',
     (tester) async {
@@ -330,25 +457,43 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      final notesTab = find.widgetWithText(TextButton, 'Notizen');
+      final preparationsTab = find.widgetWithText(TextButton, 'Ausarbeitungen');
+      Future<void> openPreparations() async {
+        await tester.tap(preparationsTab);
+        await tester.pumpAndSettle();
+      }
+
       await select('Notizen');
-      await tester.tap(find.text('Ausarbeitungen'));
+      expect(find.byTooltip('Zurück'), findsNothing);
+      expect(preparationsTab, findsOneWidget);
+      expect(tester.widget<TextButton>(notesTab).onPressed, isNull);
+      await tester.tap(find.byTooltip('Weitere Optionen'));
       await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Papierkorb'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Ausarbeitungen'),
+        findsNothing,
+      );
+      expect(find.text('Aktuelles Kapitel'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await openPreparations();
       expect(find.text('Meine Ausarbeitung'), findsOneWidget);
-      await select('Notizen');
+      expect(tester.widget<TextButton>(preparationsTab).onPressed, isNull);
+      await tester.tap(notesTab);
+      await tester.pumpAndSettle();
       expect(Uri.parse(api.pageCalls.last).queryParameters, {
         'kind': 'note',
         'passage': 'Joh3,1-999',
       });
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(tester.widget<TextButton>(notesTab).onPressed, isNull);
       expect(find.text('Persönliche Notiz'), findsOneWidget);
       expect(find.text('Meine Ausarbeitung'), findsNothing);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(DocumentsScreen),
-          matching: find.text('Ausarbeitungen'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openPreparations();
       expect(find.text('Meine Ausarbeitung'), findsOneWidget);
       final scope = AppScope.of(tester.element(find.byType(DocumentsScreen)));
       final owner = Object();
@@ -366,7 +511,7 @@ void main() {
       allowLeave = true;
       await select('Notizen');
       expect(guardCalls, 2);
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(tester.widget<TextButton>(notesTab).onPressed, isNull);
       scope.setNavigationGuard(owner, null);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -394,50 +539,57 @@ void main() {
 
       await select('Notizen');
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isTrue,
+        find.byKey(const ValueKey('notes-current-chapter')),
+        findsOneWidget,
       );
       expect(find.text('Persönliche Notiz'), findsOneWidget);
       expect(find.text('Notiz zum letzten Vers'), findsOneWidget);
       expect(find.text('Notiz zu 1. Mose'), findsNothing);
-      await tester.tap(find.text('Aktuelles Kapitel'));
+      await tester.tap(find.byTooltip('Kapitelbeschränkung aufheben'));
       await tester.pumpAndSettle();
       expect(Uri.parse(api.pageCalls.last).queryParameters, {'kind': 'note'});
       expect(find.text('Notiz zu 1. Mose'), findsOneWidget);
       await select('Lesen');
       await select('Notizen');
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('notes-current-chapter')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
       await tester.pumpAndSettle();
       await select('Notizen');
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('notes-current-chapter')), findsNothing);
       expect(Uri.parse(api.pageCalls.last).queryParameters, {'kind': 'note'});
-      await tester.tap(find.text('Aktuelles Kapitel'));
-      await tester.pumpAndSettle();
-      expect(
-        Uri.parse(api.pageCalls.last).queryParameters['passage'],
-        'Joh3,1-999',
-      );
       await tester.tap(find.byTooltip('Filtern'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<TextFormField>(
-              find.widgetWithText(TextFormField, 'Bibelstelle'),
-            )
-            .controller!
-            .text,
-        'Joh3',
-      );
+      final chapterSwitch = find.byType(SwitchListTile);
+      expect(find.text('Aktuelles Kapitel'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(chapterSwitch).value, isFalse);
+      expect(find.widgetWithText(TextFormField, 'Bibelstelle'), findsOneWidget);
+      await tester.tap(chapterSwitch);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextFormField, 'Bibelstelle'), findsNothing);
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
+      expect(Uri.parse(api.pageCalls.last).queryParameters, {'kind': 'note'});
+
+      await tester.tap(find.byTooltip('Filtern'));
+      await tester.pumpAndSettle();
+      await tester.tap(chapterSwitch);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Suchtext'),
+        'Gnade',
+      );
+      await tester.tap(find.text('Anwenden'));
+      await tester.pumpAndSettle();
+      expect(Uri.parse(api.pageCalls.last).queryParameters, {
+        'kind': 'note',
+        'q': 'Gnade',
+        'passage': 'Joh3,1-999',
+      });
+      expect(
+        find.byKey(const ValueKey('notes-current-chapter')),
+        findsOneWidget,
+      );
       final scope = AppScope.of(tester.element(find.byType(DocumentsScreen)));
       await scope.open('/notes?passage=Joh3%2C36&resource=SEEDDE');
       await tester.pumpAndSettle();
@@ -446,10 +598,7 @@ void main() {
         'passage': 'Joh3,36',
         'resource': 'SEEDDE',
       });
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('notes-current-chapter')), findsNothing);
       expect(find.text('Notiz zum letzten Vers'), findsOneWidget);
       expect(find.text('Persönliche Notiz'), findsNothing);
       final workspace = asMap(api.reader['workspace']);
@@ -486,7 +635,7 @@ void main() {
         'kind': 'note',
         'passage': 'Joh3,1-999',
       });
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Notizen'), findsOneWidget);
       await scope.open('/sermons/templates');
       await tester.pumpAndSettle();
       expect(api.pageCalls.last, '/sermons');
@@ -534,6 +683,8 @@ void main() {
       addTearDown(api.dispose);
       await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
       await tester.pumpAndSettle();
+      final surface = find.byKey(const ValueKey('floating-navigation-surface'));
+      expect(915 - tester.getBottomLeft(surface).dy, 18);
       await tester.tap(find.text('Tabs'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Testübersetzung'), findsWidgets);

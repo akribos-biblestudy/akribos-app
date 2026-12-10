@@ -6,6 +6,7 @@ import 'package:akribos_app/core/json.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
 import 'package:akribos_app/features/reader/verse_text.dart';
 import 'package:akribos_app/features/search/search_screen.dart';
+import 'package:akribos_app/theme/akribos_theme.dart';
 import 'package:akribos_app/widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -62,12 +63,15 @@ void main() {
                   as RenderRepaintBoundary)
               .toImage();
       final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      final row = (rect.bottom - 1).floor(), width = image.width;
+      final bottom = rect.bottom.floor(), width = image.width;
       final blackPixels = <int>[];
       for (var x = rect.left.ceil(); x < rect.right.floor(); x++) {
-        final at = (row * width + x) * 4;
-        if (pixels!.getUint8(at) < 100 && pixels.getUint8(at + 3) > 200) {
-          blackPixels.add(x);
+        for (var y = bottom - 6; y <= bottom + 2; y++) {
+          final at = (y * width + x) * 4;
+          if (pixels!.getUint8(at) < 100 && pixels.getUint8(at + 3) > 200) {
+            blackPixels.add(x);
+            break;
+          }
         }
       }
       image.dispose();
@@ -76,6 +80,229 @@ void main() {
     expect(pixels, greaterThan(rect.width * .9));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('color E-Ink keeps gray neutral and varies the strokes', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const styles = ['#FFF1C6', '#FFF1C6', '#E5E7EB', '#888888'];
+    final keys = List.generate(styles.length, (_) => GlobalKey());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAkribosTheme(Brightness.light, eInk: true, eInkColor: true),
+        home: Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (index, color) in styles.indexed)
+                RepaintBoundary(
+                  key: keys[index],
+                  child: VerseText(
+                    segments: const ['Nun ist es hier und unser Amen.'],
+                    verseNumber: '${index + 1}',
+                    selectable: false,
+                    highlights: [
+                      {'start': 0, 'end': 10000, 'color': color},
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Future<List<(int, int)>> stroke(int index) async {
+      final painter = tester
+          .widgetList<CustomPaint>(
+            find.descendant(
+              of: find.byKey(keys[index]),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .map((w) => w.painter)
+          .whereType<VerseMarkerPainter>()
+          .single;
+      final rect = painter.rectangles(painter.ranges.single).single;
+      expect(painter.colorEInk, isTrue);
+      final samples = await tester.runAsync(() async {
+        final image =
+            await (keys[index].currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage();
+        final pixels = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final bottom = rect.bottom.floor();
+        final results = <(int, int)>[];
+        for (var x = rect.left.ceil() + 2; x < rect.right.floor() - 2; x++) {
+          for (var y = bottom + 2; y >= bottom - 6; y--) {
+            final pixel = pixels.getUint32((y * image.width + x) * 4);
+            final red = pixel >> 24,
+                green = (pixel >> 16) & 255,
+                blue = (pixel >> 8) & 255;
+            if (index < 2) {
+              if (red > green + 8 && green > blue + 18) {
+                results.add((y - bottom, red - blue));
+                break;
+              }
+            } else {
+              expect(red, green);
+              expect(green, blue);
+              if (red >= 108 && red <= 124) {
+                results.add((y - bottom, 0));
+                break;
+              }
+            }
+          }
+        }
+        image.dispose();
+        return results;
+      });
+      expect(samples, hasLength(greaterThan(rect.width * .86)));
+      return samples!;
+    }
+
+    final first = await stroke(0);
+    final second = await stroke(1);
+    expect(first.map((sample) => sample.$1).toSet().length, greaterThan(1));
+    expect(
+      first.map((sample) => sample.$1),
+      isNot(second.map((sample) => sample.$1).toList()),
+    );
+    expect(
+      first.map((sample) => sample.$2),
+      everyElement(lessThanOrEqualTo(80)),
+    );
+    await stroke(2);
+    await stroke(3);
+  });
+
+  for (final colorEInk in [false, true]) {
+    testWidgets(
+      'one full-width dashed stroke shows the selection (E-Ink $colorEInk)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        Future<({List<List<int>> columns, Rect line})> paintMark(
+          bool selected, {
+          bool marked = true,
+        }) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAkribosTheme(
+                Brightness.light,
+                eInk: colorEInk,
+                eInkColor: colorEInk,
+              ),
+              home: Scaffold(
+                body: VerseText(
+                  segments: const ['Nun ist es hier und unser Amen.'],
+                  verseNumber: '12',
+                  selectable: false,
+                  selected: selected,
+                  highlights: marked
+                      ? const [
+                          {
+                            'start': 0,
+                            'end': 100000,
+                            'color': '#FFF1C6',
+                            'wholeVerse': true,
+                          },
+                        ]
+                      : const [],
+                ),
+              ),
+            ),
+          );
+          final painter = tester
+              .widgetList<CustomPaint>(find.byType(CustomPaint))
+              .map((w) => w.painter)
+              .whereType<VerseMarkerPainter>()
+              .single;
+          final line = painter
+              .rectangles(
+                selected
+                    ? painter.selections.keys.single
+                    : painter.ranges.single,
+              )
+              .single;
+          final columns = await tester.runAsync(() async {
+            final recorder = ui.PictureRecorder();
+            final size = painter.paragraph()!.size;
+            painter.paint(ui.Canvas(recorder), size);
+            final picture = recorder.endRecording();
+            final image = await picture.toImage(
+              size.width.ceil(),
+              size.height.ceil() + 4,
+            );
+            final rgba = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            if (!marked) {
+              for (var offset = 0; offset < rgba.lengthInBytes; offset += 4) {
+                if (rgba.getUint8(offset + 3) <= 110) continue;
+                expect(rgba.getUint8(offset), rgba.getUint8(offset + 1));
+                expect(rgba.getUint8(offset), rgba.getUint8(offset + 2));
+              }
+            }
+            final result = List.generate(
+              image.width,
+              (x) => [
+                for (var y = 0; y < image.height; y++)
+                  if (rgba.getUint8((y * image.width + x) * 4 + 3) > 110) y,
+              ],
+            );
+            image.dispose();
+            picture.dispose();
+            return result;
+          });
+          return (columns: columns!, line: line);
+        }
+
+        final resting = await paintMark(false);
+        final active = await paintMark(true);
+        expect(active.line.left, lessThan(resting.line.left - 10));
+        expect(
+          active.columns
+              .skip(active.line.left.ceil())
+              .take(6)
+              .any((column) => column.isNotEmpty),
+          isTrue,
+        );
+        expect(active.line.right, closeTo(resting.line.right, 1));
+        final start = (resting.line.left + resting.line.width * .3).ceil();
+        final end = (resting.line.right - resting.line.width * .3).floor();
+        var markedColumns = 0;
+        var gaps = 0;
+        for (var x = start; x < end; x++) {
+          final before = resting.columns[x];
+          final after = active.columns[x];
+          expect(before.first, greaterThan(resting.line.center.dy));
+          if (after.isEmpty) {
+            gaps++;
+          } else {
+            expect(after.length, after.last - after.first + 1);
+            markedColumns++;
+          }
+        }
+        expect(markedColumns, greaterThan(10));
+        expect(gaps, greaterThan(10));
+        final pending = await paintMark(true, marked: false);
+        final sample = pending.columns.sublist(start, end);
+        expect(
+          sample.where((column) => column.isEmpty).length,
+          greaterThan(10),
+        );
+        expect(
+          sample.where((column) => column.isNotEmpty).length,
+          greaterThan(10),
+        );
+      },
+    );
+  }
 
   testWidgets('a fresh reader starts with justified flow paragraphs', (
     tester,

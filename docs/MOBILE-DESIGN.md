@@ -37,10 +37,11 @@ vorhandene Konflikte und sichern ausstehende Dokument- und Readeränderungen.
 Beim Öffnen zeigt die Hauptnavigation „Suche“ das aktuell im Reader gewählte Werk samt Titel.
 Nach einem Werkwechsel wird der bisherige Suchbegriff für dieses Werk erneut gesucht; Buchfilter
 und Ergebnisseite werden zurückgesetzt. Beim selben Werk bleibt der Suchstand erhalten. Während
-des Lesens wird keine Hintergrundsuche ausgeführt; das Werk wird ausschließlich im Reader gewählt. Die
-Werksuche im Reader ist über das Tabmenü erreichbar; neben dem Stellenfeld gibt es keinen
-zusätzlichen Suchbutton. „Notizen“ startet immer in der reinen Notizbibliothek; Ausarbeitungen
-haben dort einen eigenen Wechsel. Import und Vorlagen entfallen, Boardspalten sind nur lesbar;
+des Lesens wird keine Hintergrundsuche ausgeführt. Die Werkauswahl im Reader hat vier Tabs
+für Bibeln, Kommentare, Lexika und Querverweise. „Notizen“ öffnet die Notizbibliothek
+mit den Tabs „Notizen“ und „Ausarbeitungen“. „Aktuelles Kapitel“ steht im Filterdialog.
+Ein Chip zeigt das aktive Kapitel an und lässt sich entfernen. Der Papierkorb steht
+im Drei-Punkte-Menü. Import und Vorlagen entfallen, Boardspalten sind nur lesbar;
 Dokumente können weiterhin zwischen ihnen verschoben werden.
 
 „Mehr“ enthält weiterhin „Über Akribos“, aber keine Einträge für Datenschutz, Impressum oder
@@ -55,8 +56,11 @@ Symbole und lokal gebündelten Schriften.
 ## Wortstudie und Tagdarstellung
 
 Wortklicks öffnen ausschließlich Lexikoninhalte als fast bildschirmhohen Dialog von unten.
-Der Griff, eine sichtbare Schließen-Schaltfläche und die System-Zurück-Geste führen zurück
-zum unveränderten Bibeltext. Der Dialog nutzt lesende API-Aufrufe statt einen neuen
+Der Griff, die Schließen-Schaltfläche, die System-Zurück-Geste und ein Zug nach
+unten am oberen Rand des Inhalts führen zurück zum unveränderten Bibeltext. Auch ein
+Zug mitten im Inhalt zieht ab der obersten Scrollposition das ganze Popup mit.
+Beim Loslassen gleitet es aus der aktuellen Position bis zum unteren Bildschirmrand.
+Der Dialog nutzt lesende API-Aufrufe statt einen neuen
 Ressourcentab anzulegen. Andere Werke behalten die normale Tabnavigation; ein bewusst
 geöffnetes Lexikon kann ebenfalls als dauerhafter Ressourcentab bestehen bleiben.
 
@@ -64,11 +68,16 @@ A–E nutzen die Web-Gruppenfarben aus `ReaderTabToolbar.svelte`: A `#b9683f`, B
 C `#60836d`, D `#776b91`, E `#9a6572`. Buchstaben ergänzen die Farben. Die Notizliste zeigt
 keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 
-Langes Drücken wählt einen Vers; weitere Berührungen fügen Verse hinzu oder entfernen sie aus
-der Auswahl. Die unterstrichene Auswahl erhält eine vertikale Symbolleiste für Markierung,
-Sammlung, Notiz und Teilen. Die Versnummer bietet im Versmenü zusätzlich einen zugänglichen
-Einstieg in die Auswahl. Notizen verknüpfen die tatsächlich gewählten Stellen einzeln;
-ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
+Langes Drücken wählt einen Vers. Weitere Berührungen fügen Verse hinzu oder
+entfernen sie aus der Auswahl. Das Versmenü nimmt den Platz der unteren Tabnavigation
+ein und bleibt beim Weiterlesen sichtbar. Die Überschrift zeigt alle ausgewählten
+Bibelstellen und trägt rechts das X. Die Farben lassen sich in der nächsten Zeile
+waagerecht wischen. Außen bleibt Platz für die gerundeten Displayecken. Der aktive Markierungsname scrollt direkt neben seiner Farbe mit.
+Ein erneuter Tipp auf diese Farbe entfernt die Markierung. Darunter stehen
+Sammlungen, Notiz und Teilen. Das X und die System-Zurück-Geste heben die Auswahl
+auf und holen die Tabnavigation zurück. Die Versnummer bietet im Versmenü zusätzlich einen
+zugänglichen Einstieg in die Auswahl. Notizen verknüpfen die gewählten Stellen einzeln.
+Ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
 
 ## Buch- und Kapitelauswahl
 
@@ -124,3 +133,24 @@ und die aktuelle Navigation; Telegram zeigt das jeweilige Design in den verlinkt
 Release-Beiträgen. Diese externen Bilder sind ausschließlich Referenzquellen und werden
 nicht in der App oder im Repository übernommen. Eigene Abbildungen müssen aus der echten
 Akribos-Oberfläche stammen; tatsächliche Prüfstände stehen separat in VALIDATION.md.
+
+Der E-Ink-Modus bietet Schwarzweiß und Farb-E-Ink. Beide Varianten verwenden
+weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
+Farb-E-Ink ergänzt kontrastreiche Akzente und farbige Tabgruppen. In allen Lesemodi
+erscheinen Markierungen als Unterstriche. Schwung und Neigung variieren je Vers und
+Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen beginnt der Strich an der Versnummer
+und reicht bis zum Versende. Bei ausgewählten Versen ist der Strich kurz gestrichelt.
+Er behält die gespeicherte Farbe oder bleibt bei einem unmarkierten Vers neutral.
+Den Markierungsnamen zeigt die Palette am Vers. Die Geräteauswahl bleibt lokal.
+
+Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
+Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
+die obere Menüleiste nach oben und die untere nach unten. Beide verblassen auch
+im E-Ink-Modus. Im Online-Reader gleitet die grüne Werk- und Stellenangabe aus der
+Reader-Zeile nach links oben auf die Höhe des Logos. Die Kopfleiste bleibt gleich
+hoch. Ein Tipp auf die Stellenangabe blendet die Menüs ein. Bei reduzierter
+Bewegung in den Systemeinstellungen wechseln die Leisten sofort.
+
+
+Beim Scrollen lädt der Online-Reader die angrenzenden Kapitel in beide Richtungen
+nach. Beim Nachladen nach oben bleibt die aktuelle Textposition erhalten.

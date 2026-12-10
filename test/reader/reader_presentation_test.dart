@@ -37,6 +37,62 @@ void main() {
         ))
         .load();
   });
+  testWidgets('a Bible drag hides menus and the header restores them', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const fullscreen = MethodChannel('de.akribos.app/reading');
+    final systemMode = <bool>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(fullscreen, (call) async {
+      expect(call.method, 'setFocused');
+      systemMode.add(call.arguments as bool);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(fullscreen, null));
+    SharedPreferences.setMockInitialValues({});
+    final api = _PresentationApi(readerFixture());
+    addTearDown(api.dispose);
+    await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+    await tester.pumpAndSettle();
+    expect(systemMode, [true]);
+    final scroll = find.byType(CustomScrollView);
+    final controller = tester.widget<CustomScrollView>(scroll).controller;
+    final menus = find.byTooltip('Tab-Einstellungen');
+    expect(menus, findsOneWidget);
+    expect(find.text('Suchen'), findsOneWidget);
+
+    await tester.drag(scroll, const Offset(0, -450));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Suchen'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(systemMode, [true]);
+    expect(menus, findsNothing);
+    expect(find.text('Suchen'), findsNothing);
+    expect(
+      tester.widget<CustomScrollView>(scroll).controller,
+      same(controller),
+    );
+
+    await tester.tap(find.byTooltip('Lesemenüs einblenden'));
+    await tester.pumpAndSettle();
+    expect(menus, findsOneWidget);
+    expect(find.text('Suchen'), findsOneWidget);
+
+    await tester.drag(scroll, const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(menus, findsNothing);
+    await tester.drag(scroll, const Offset(0, 140));
+    await tester.pumpAndSettle();
+    expect(menus, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final direction in TextDirection.values) {
     testWidgets('marker joins spaces and wraps using actual $direction glyphs', (
       tester,
@@ -265,6 +321,10 @@ void main() {
       final moved = await api.localStore.read();
       expect(asInt(controller.reference['verse']), greaterThan(16));
       final currentVerse = '${controller.reference['verse']}';
+      expect(find.text('Joh1,$currentVerse'), findsOneWidget);
+      await tester.tap(find.byTooltip('Lesemenüs einblenden'));
+      await tester.pumpAndSettle();
+
       await changePresentation('Versweise');
       final current = find.byWidgetPredicate(
         (w) => w is VerseText && w.verseNumber == currentVerse,

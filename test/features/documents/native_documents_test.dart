@@ -127,7 +127,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Notiz'));
+      await tester.tap(find.byTooltip('Neue Notiz'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextFormField).first,
@@ -157,6 +157,28 @@ void main() {
     },
   );
 
+  testWidgets('empty chapter notes leave the viewport for the list', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _FakeApi({
+      'documents': [],
+      'pagination': {'page': 1, 'pageCount': 1},
+    });
+    await tester.pumpWidget(
+      _app(api, const DocumentsScreen(path: '/notes?passage=Ps21')),
+    );
+    await tester.pumpAndSettle();
+    final empty = find.text('Keine Notizen zu Psalm 21');
+    expect(empty, findsOneWidget);
+    expect(tester.getTopLeft(empty).dy, lessThan(220));
+    expect(find.widgetWithText(TextButton, 'Ausarbeitungen'), findsOneWidget);
+    expect(find.byTooltip('Filtern'), findsOneWidget);
+  });
+
   testWidgets(
     'phone library and native collection threads stay within the viewport',
     (tester) async {
@@ -181,7 +203,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Meine Notizen'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Notizen'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Ausarbeitungen'), findsOneWidget);
 
       final collection = _FakeApi({
         'list': {'title': 'Glaube und Hoffnung'},

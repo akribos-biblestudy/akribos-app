@@ -7,6 +7,7 @@ import '../../core/api_client.dart';
 import '../../theme/akribos_theme.dart';
 import '../search/search_screen.dart';
 import 'books.dart';
+import 'reader_metadata_cache.dart';
 
 /// Selects only positions present in the current reader resource.
 class PassagePicker extends StatefulWidget {
@@ -16,6 +17,7 @@ class PassagePicker extends StatefulWidget {
     required String this.resourceId,
     required AppApi this.api,
     this.isLexicon = false,
+    this.cache,
   }) : _localChapters = null;
 
   /// Uses chapter keys from the downloaded resource without a network request.
@@ -26,6 +28,7 @@ class PassagePicker extends StatefulWidget {
   }) : _localChapters = chapters,
        resourceId = null,
        api = null,
+       cache = null,
        isLexicon = false;
 
   final Json initial;
@@ -33,6 +36,7 @@ class PassagePicker extends StatefulWidget {
   final AppApi? api;
   final Map<int, List<int>>? _localChapters;
   final bool isLexicon;
+  final ReaderMetadataCache? cache;
 
   @override
   State<PassagePicker> createState() => _PassagePickerState();
@@ -88,67 +92,102 @@ class _PassagePickerState extends State<PassagePicker> {
     super.dispose();
   }
 
-  Future<Map<int, Iterable<num>>> _fetchChapters() async {
-    final resource = Uri.encodeComponent(widget.resourceId!);
-    final result = asMap(
-      await widget.api!.get('/api/reader/resources/$resource/navigation'),
-    );
-    return {
-      for (final row in asMaps(result['books']))
+  Map<int, List<int>> _normalize(
+    Map<int, Iterable<num>> supplied, {
+    bool local = false,
+  }) {
+    final available = <int, List<int>>{};
+    for (final book in bibleBooks) {
+      final values = supplied[book.id];
+      if (values == null) continue;
+      final chapters =
+          values
+              .where(
+                (chapter) =>
+                    chapter == chapter.toInt() &&
+                    chapter > 0 &&
+                    (local || chapter <= book.chapters),
+              )
+              .map((chapter) => chapter.toInt())
+              .toSet()
+              .toList()
+            ..sort();
+      if (chapters.isNotEmpty) available[book.id] = chapters;
+    }
+    return available;
+  }
+
+  Map<int, List<int>> _decodeNavigation(Object? rows) {
+    if (rows is! List) throw const FormatException('Invalid chapter list');
+    return _normalize({
+      for (final row in asMaps(rows))
         if (row['chapters'] case final List<dynamic> values)
           asInt(row['book']): values.whereType<num>(),
-    };
+    });
+  }
+
+  void _showChapters(Map<int, List<int>> available) {
+    final selected = _selectedBook;
+    final keepSelection = selected != null && available.containsKey(selected);
+    setState(() {
+      _chapters = available;
+      if (!_hasTestament(_oldTestament)) _oldTestament = _hasTestament(true);
+      _selectedBook = keepSelection ? selected : _firstBookFor(_oldTestament);
+      _loading = false;
+    });
+    if (!keepSelection) {
+      _positionSelection(centerBook: true, revealPanes: true);
+    }
   }
 
   Future<void> _load() async {
     final generation = ++_generation;
+    final local = widget._localChapters;
+    if (local != null) {
+      _showChapters(_normalize(local, local: true));
+      return;
+    }
+    if (widget.isLexicon) {
+      _showChapters({
+        for (final book in bibleBooks)
+          book.id: List.generate(book.chapters, (index) => index + 1),
+      });
+      return;
+    }
+
+    final api = widget.api!;
+    final identity = api.offlineIdentityGeneration;
+    bool current() =>
+        mounted &&
+        generation == _generation &&
+        identity == api.offlineIdentityGeneration;
+    final cache = widget.cache;
+    final key = 'navigation:${widget.resourceId}';
     setState(() {
-      _loading = true;
+      _loading = _chapters.isEmpty;
       _failed = false;
     });
+    final cached = await cache?.read(key);
+    if (!current()) return;
+    if (cached is List && _chapters.isEmpty) {
+      _showChapters(_decodeNavigation(cached));
+    }
     try {
-      // Lexica have no chapter-navigation endpoint. Keep their reference picker.
-      final supplied =
-          widget._localChapters ??
-          (widget.isLexicon
-              ? {
-                  for (final book in bibleBooks)
-                    book.id: List.generate(book.chapters, (index) => index + 1),
-                }
-              : await _fetchChapters());
-      if (!mounted || generation != _generation) return;
-      final available = <int, List<int>>{};
-      for (final book in bibleBooks) {
-        final numbers = supplied[book.id];
-        if (numbers == null) continue;
-        final valid =
-            numbers
-                .map((number) => number.toInt())
-                .where(
-                  (number) =>
-                      number > 0 &&
-                      (widget._localChapters != null ||
-                          number <= book.chapters),
-                )
-                .toSet()
-                .toList()
-              ..sort();
-        if (valid.isNotEmpty) available[book.id] = valid;
+      final rows = await api.loadReaderNavigation(widget.resourceId!);
+      if (!current()) return;
+      _showChapters(_decodeNavigation(rows));
+      unawaited(cache?.write(key, rows));
+    } catch (error) {
+      if (!current()) return;
+      final accessDenied =
+          error is ApiException && const [401, 403, 404].contains(error.status);
+      if (accessDenied) {
+        unawaited(cache?.write(key, null));
+        _showChapters({});
       }
       setState(() {
-        _chapters = available;
-        if (!_hasTestament(_oldTestament)) {
-          _oldTestament = _hasTestament(true);
-        }
-        _selectedBook = _firstBookFor(_oldTestament);
         _loading = false;
-      });
-      _positionSelection(centerBook: true, revealPanes: true);
-    } catch (_) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _loading = false;
-        _failed = true;
+        _failed = _chapters.isEmpty;
       });
     }
   }

@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show GlobalKey;
 
 import '../../core/json.dart';
 import 'reader_companion.dart';
+import 'reader_verse_selection.dart';
 
 /// Exact resource currently displayed by the native Reader, independent of the
 /// saved workspace's other tiles and translations.
@@ -50,10 +52,45 @@ class ReaderController extends ChangeNotifier {
   String _activeTitle = '';
   ReaderSearchResource? _activeResource;
   bool _disposed = false;
+  final readingLocationOrigin = GlobalKey();
+  final readingLocationInFlight = ValueNotifier(false);
   Json _reference = {};
+  final _readingLocation = ValueNotifier<({String title, Json reference})>((
+    title: '',
+    reference: const {},
+  ));
   Json get reference => Map.unmodifiable(_reference);
+  ValueListenable<({String title, Json reference})> get readingLocation =>
+      _readingLocation;
+
   void updateReference(Json value) {
+    if (mapEquals(_reference, value)) return;
     _reference = Map.of(value);
+    _publishReadingLocation();
+  }
+
+  void _publishReadingLocation() {
+    // The Reader also updates the title during build. Publish to the shell
+    // after that frame's synchronous build work, without rebuilding navigation.
+    scheduleMicrotask(() {
+      if (_disposed) return;
+      final current = _readingLocation.value;
+      if (current.title != _activeTitle ||
+          !mapEquals(current.reference, _reference)) {
+        _readingLocation.value = (title: _activeTitle, reference: reference);
+      }
+    });
+  }
+
+  final _verseSelection = ValueNotifier<ReaderVerseSelection?>(null);
+  ValueListenable<ReaderVerseSelection?> get verseSelection => _verseSelection;
+
+  void updateVerseSelection(Object owner, ReaderVerseSelection? selection) {
+    scheduleMicrotask(() {
+      if (!_disposed && identical(_owner, owner)) {
+        _verseSelection.value = selection;
+      }
+    });
   }
 
   int get tabCount => _tabCount;
@@ -79,6 +116,9 @@ class ReaderController extends ChangeNotifier {
   void detach(Object owner) {
     if (_owner != owner) return;
     _owner = null;
+    scheduleMicrotask(() {
+      if (!_disposed && _owner == null) _verseSelection.value = null;
+    });
     _showTabs = null;
     _flush = null;
     _setVersePerLine = null;
@@ -94,7 +134,7 @@ class ReaderController extends ChangeNotifier {
     bool versePerLine = false,
     ReaderCompanion companion = const ReaderCompanion(),
   }) {
-    _reference = Map.of(reference);
+    updateReference(reference);
     if (_tabCount == tabCount &&
         _activeTitle == activeTitle &&
         _activeResource == activeResource &&
@@ -106,7 +146,10 @@ class ReaderController extends ChangeNotifier {
     _companion = companion;
     _activeResource = activeResource;
     _tabCount = tabCount;
-    _activeTitle = activeTitle;
+    if (_activeTitle != activeTitle) {
+      _activeTitle = activeTitle;
+      _publishReadingLocation();
+    }
     scheduleMicrotask(() {
       if (!_disposed) notifyListeners();
     });
@@ -115,6 +158,9 @@ class ReaderController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _readingLocation.dispose();
+    _verseSelection.dispose();
+    readingLocationInFlight.dispose();
     super.dispose();
   }
 }

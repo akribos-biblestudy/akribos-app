@@ -1,14 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:akribos_app/core/api_client.dart';
 import 'package:akribos_app/features/reader/offline_resource_manager.dart';
 import 'package:akribos_app/features/reader/offline_resources_screen.dart';
+import 'package:cookie_jar/cookie_jar.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fake_api.dart';
 import 'offline_resource_manager_test.dart'
-    show FakeApi, catalog, package, lexiconPackage;
+    show FakeApi, catalog, lexiconCatalog, package, lexiconPackage;
 import 'offline_resource_store_test.dart' show MemoryKeys;
 
 Future<void> finishLoading(WidgetTester tester) async {
@@ -17,7 +22,13 @@ Future<void> finishLoading(WidgetTester tester) async {
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
     await tester.pump(const Duration(milliseconds: 20));
-    if (find.byType(LinearProgressIndicator).evaluate().isEmpty) return;
+    if (find.byType(LinearProgressIndicator).evaluate().isEmpty &&
+        find
+            .byKey(const ValueKey('offline-download-status'))
+            .evaluate()
+            .isEmpty) {
+      return;
+    }
   }
   fail('Offline screen did not finish loading');
 }
@@ -40,6 +51,92 @@ void main() {
     );
   });
   tearDown(() async => dir.delete(recursive: true));
+
+  for (final totalKnown in [true, false]) {
+    testWidgets(
+      totalKnown
+          ? 'shows real progress for a compressed download with package size'
+          : 'shows received bytes when the total size is unknown',
+      (tester) async {
+        final body = StreamController<Uint8List>();
+        final bytes = utf8.encode(jsonEncode(package('one', 'Bibel')));
+        final adapter = FakeHttpAdapter((request) async {
+          return switch (request.options.uri.path) {
+            '/api/app/offline/resources' => jsonResponse(
+              catalog('one', ['Bibel']),
+            ),
+            '/api/app/offline/v2/lexicons' => jsonResponse(
+              lexiconCatalog('one', []),
+            ),
+            _ => ResponseBody(
+              body.stream,
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+                'content-encoding': ['gzip'],
+                // The IO adapter delivers decompressed bytes, so Content-Length
+                // from the wire would have the wrong denominator.
+                Headers.contentLengthHeader: ['70'],
+                if (totalKnown) 'x-akribos-package-bytes': ['${bytes.length}'],
+              },
+            ),
+          };
+        });
+        final streamingApi =
+            AppApi(
+                server: 'https://example.test',
+                dio: Dio()..httpClientAdapter = adapter,
+                cookies: CookieJar(),
+              )
+              ..bootstrap = {
+                'user': {'id': 'one'},
+              };
+        addTearDown(streamingApi.dispose);
+        final streamingManager = OfflineResourceManager(
+          api: streamingApi,
+          userId: 'one',
+          storage: MemoryKeys(),
+          directory: () async => dir,
+        );
+        await tester.pumpWidget(
+          MaterialApp(home: OfflineResourcesScreen(manager: streamingManager)),
+        );
+        await finishLoading(tester);
+        await tester.tap(find.text('Herunterladen'));
+        final halfway = bytes.length ~/ 2;
+        body.add(Uint8List.sublistView(bytes, 0, halfway));
+        final status = find.text(
+          totalKnown
+              ? '${(halfway * 100 / bytes.length).floor()} % empfangen'
+              : '$halfway B empfangen',
+        );
+        for (
+          var attempt = 0;
+          attempt < 100 && status.evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(status, findsOneWidget);
+        final bars = find.byType(LinearProgressIndicator);
+        if (totalKnown) {
+          expect(
+            tester.widget<LinearProgressIndicator>(bars).value,
+            closeTo(0.5, 0.02),
+          );
+        } else {
+          expect(bars, findsNothing);
+        }
+        body.add(Uint8List.sublistView(bytes, halfway));
+        unawaited(body.close());
+        await finishLoading(tester);
+        expect(find.text('Auf diesem Gerät gespeichert'), findsOneWidget);
+      },
+    );
+  }
 
   testWidgets('downloads and removes an authorized work', (tester) async {
     var changed = 0;

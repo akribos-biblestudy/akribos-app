@@ -1,8 +1,14 @@
 import 'package:akribos_app/core/api_client.dart';
+import 'package:akribos_app/features/reader/books.dart';
+import 'package:akribos_app/features/reader/reader_highlight_palette.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
+import 'package:akribos_app/features/reader/reader_verse_action_bar.dart';
 import 'package:akribos_app/features/reader/verse_text.dart';
+import 'package:akribos_app/main.dart';
+import 'package:akribos_app/widgets/floating_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'native_reader_test.dart' show ReaderApi, app, readerFixture;
 
@@ -11,6 +17,9 @@ class SelectionApi extends ReaderApi {
   final int? failAt;
   int writes = 0;
   static const documentId = '11111111-1111-4111-8111-111111111111';
+
+  @override
+  Future<Json> loadBootstrap() async => bootstrap;
 
   @override
   Future<Json> page(String path) async {
@@ -32,6 +41,25 @@ class SelectionApi extends ReaderApi {
         status: 500,
         data: {'message': 'Fehler'},
       );
+    }
+    if (action == 'setHighlight' || action == 'removeHighlight') {
+      final verse = int.parse(asString(fields['reference']).split(',').last);
+      final chapter = asMap(asMaps(data['columns']).first['initialChapter']);
+      final highlights = asMaps(chapter['highlights']);
+      final updated = highlights
+          .where((mark) => mark['verse'] != verse)
+          .toList();
+      if (action == 'setHighlight') {
+        final style = asMaps(data['highlightStyles'])
+            .firstWhere((item) => item['id'] == fields['styleId']);
+        updated.add({
+          ...style,
+          'styleId': style['id'],
+          'verse': verse,
+          'endVerse': verse,
+        });
+      }
+      chapter['highlights'] = updated;
     }
     return ApiResult(
       type: 'success',
@@ -63,13 +91,13 @@ Future<void> selectVerse(
   final paragraph = tester.state<VerseTextState>(finder).paragraph!;
   final text = paragraph.text.toPlainText(includeSemanticsLabels: false);
   final start = flow ? text.indexOf('$verse\u00a0') : 0;
-  final rect = paragraph
+  final number = paragraph
       .getBoxesForSelection(
         TextSelection(baseOffset: start, extentOffset: start + 1),
       )
       .first
       .toRect();
-  final point = paragraph.localToGlobal(rect.center);
+  final point = paragraph.localToGlobal(number.center);
   if (longPress) {
     await tester.longPressAt(point);
   } else {
@@ -79,6 +107,20 @@ Future<void> selectVerse(
 }
 
 void main() {
+  test('the selection title merges adjacent blocks and preserves gaps and chapters', () {
+    const references = [
+      {'book': 43, 'chapter': 1, 'verse': 2},
+      {'book': 19, 'chapter': 21, 'verse': 12},
+      {'book': 19, 'chapter': 21, 'verse': 9},
+      {'book': 19, 'chapter': 22, 'verse': 3},
+      {'book': 19, 'chapter': 21, 'verse': 8, 'verseEnd': 9},
+    ];
+    expect(
+      verseSelectionLabel(references),
+      'Psalm 21,8–9 und 12\nPsalm 22,3\nJohannes 1,2',
+    );
+  });
+
   for (final flow in [false, true]) {
     testWidgets(
       'long press and tap toggle independent verses in ${flow ? 'flow' : 'versewise'}',
@@ -92,7 +134,8 @@ void main() {
         await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
         await tester.pumpAndSettle();
         await selectVerse(tester, 1, longPress: true, flow: flow);
-        expect(find.byTooltip('Auswahl markieren'), findsOneWidget);
+        expect(find.byType(ReaderHighlightPalette), findsOneWidget);
+        expect(find.byTooltip('Auswahl markieren'), findsNothing);
         await selectVerse(tester, 3, flow: flow);
         if (flow) {
           final passages = tester
@@ -168,8 +211,294 @@ void main() {
         .paragraph!
         .text
         .toPlainText(includeSemanticsLabels: false);
-    expect(text, contains('(Markiert: Verheißung)'));
+    expect(text, contains('1\u00a0'));
+    expect(text, isNot(contains('Verheißung\n1\u00a0')));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('color E-Ink names a marked verse only while it is selected', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = SelectionApi(readerFixture()..['versePerLine'] = false);
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      app(api, const ReaderScreen(path: '/Joh1'), eInk: true, eInkColor: true),
+    );
+    await tester.pumpAndSettle();
+    String displayedText() => tester
+        .state<VerseTextState>(find.byType(VerseText).first)
+        .paragraph!
+        .text
+        .toPlainText(includeSemanticsLabels: false);
+    expect(displayedText(), isNot(contains('Verheißung')));
+    await selectVerse(tester, 1, longPress: true, flow: true);
+    expect(displayedText(), isNot(contains('Verheißung')));
+    final palette = find.byType(ReaderHighlightPalette);
+    expect(
+      find.descendant(of: palette, matching: find.text('Verheißung')),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
+      'yellow',
+    );
+    expect(displayedText(), isNot(contains('(Markiert:')));
+    await selectVerse(tester, 1, flow: true);
+    expect(palette, findsNothing);
+    expect(displayedText(), isNot(contains('Verheißung')));
+  });
+
+  testWidgets('the fixed palette sets, changes and clears a verse mark', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final data = readerFixture();
+    (data['highlightStyles'] as List).add({
+      'id': 'pink',
+      'name': 'Gebet',
+      'color': '#e57a8b',
+    });
+    final api = SelectionApi(data);
+    addTearDown(api.dispose);
+    await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
+    await tester.pumpAndSettle();
+    final verse = find.byWidgetPredicate(
+      (w) => w is VerseText && w.verseNumber == '2',
+    );
+    final before = tester.getRect(verse);
+    await selectVerse(tester, 2, longPress: true);
+    final palette = find.byType(ReaderHighlightPalette);
+    final bar = find.byType(ReaderVerseActionBar);
+    final location = tester.getRect(bar);
+    expect(location.top, greaterThan(tester.getRect(verse).bottom));
+    expect(tester.getRect(verse), before);
+    expect(find.byTooltip('Versmarkierung entfernen'), findsNothing);
+    expect(api.actions, isEmpty);
+    final scroll = tester.widget<CustomScrollView>(
+      find.byType(CustomScrollView).first,
+    );
+    scroll.controller!.jumpTo(350);
+    await tester.pumpAndSettle();
+    expect(palette, findsOneWidget);
+    expect(tester.getRect(bar), location);
+
+    await tester.tap(find.byTooltip('Gebet'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
+      'pink',
+    );
+    expect(find.text('Gebet'), findsOneWidget);
+    await tester.tap(find.byTooltip('Verheißung'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
+      'yellow',
+    );
+    expect(find.text('Verheißung'), findsOneWidget);
+    await tester.tap(find.byTooltip('Verheißung'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Versmarkierung entfernen'), findsNothing);
+    expect(api.actions.map((action) => action['action']), [
+      'setHighlight',
+      'setHighlight',
+      'removeHighlight',
+    ]);
+    expect(api.actions.map((action) => asMap(action['fields'])['reference']), [
+      'Joh1,2',
+      'Joh1,2',
+      'Joh1,2',
+    ]);
+  });
+
+  testWidgets(
+    'the verse bar replaces tabs and stays usable after scrolling offscreen',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final api = SelectionApi(readerFixture());
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      final navigation = find.byType(FloatingNavigationBar);
+      expect(navigation, findsOneWidget);
+
+      await selectVerse(tester, 2, longPress: true);
+      final bar = find.byType(ReaderVerseActionBar);
+      final viewport = find.byType(CustomScrollView).hitTestable().first;
+      expect(navigation, findsNothing);
+      expect(bar, findsOneWidget);
+      expect(
+        find.descendant(of: bar, matching: find.text('Johannes 1,2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Sammlungen')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Notiz')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Teilen')),
+        findsOneWidget,
+      );
+      await selectVerse(tester, 3);
+      final heading = find.descendant(
+        of: bar,
+        matching: find.text('Johannes 1,2–3'),
+      );
+      expect(heading, findsOneWidget);
+      final close = find.byTooltip('Auswahl aufheben');
+      final colors = find.byType(ReaderHighlightPalette);
+      expect(
+        tester.getTopLeft(close).dy,
+        lessThan(tester.getTopLeft(colors).dy),
+      );
+      expect(
+        tester.getTopLeft(heading).dy,
+        lessThan(tester.getTopLeft(colors).dy),
+      );
+      final surface = find
+          .descendant(of: bar, matching: find.byType(Material))
+          .first;
+      final card = tester.getRect(surface);
+      expect(844 - card.bottom, greaterThanOrEqualTo(24));
+      expect(card.left, greaterThanOrEqualTo(22));
+      expect(390 - card.right, greaterThanOrEqualTo(22));
+      await selectVerse(tester, 3);
+      final bounds = tester.getRect(bar);
+      expect(tester.getRect(viewport).bottom, lessThanOrEqualTo(bounds.top));
+      await tester.dragFrom(
+        tester.getBottomLeft(viewport) + const Offset(150, -30),
+        const Offset(0, -690),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find
+            .byWidgetPredicate((w) => w is VerseText && w.verseNumber == '2')
+            .hitTestable(),
+        findsNothing,
+      );
+      expect(tester.getRect(bar), bounds);
+      expect(navigation, findsNothing);
+      await tester.tap(find.byTooltip('Verheißung'));
+      await tester.pumpAndSettle();
+      expect(api.actions.single['action'], 'setHighlight');
+      expect(asMap(api.actions.single['fields'])['reference'], 'Joh1,2');
+      expect(
+        tester
+            .widget<ReaderHighlightPalette>(find.byType(ReaderHighlightPalette))
+            .activeStyleId,
+        'yellow',
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+      expect(navigation, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('the wider strip preserves its order and position when marking', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(350, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final data = readerFixture();
+    final styles = data['highlightStyles'] as List;
+    for (var index = 2; index <= 9; index++) {
+      styles.add({
+        'id': 'style-$index',
+        'name': 'Farbe $index',
+        'color': '#e57a8b',
+      });
+    }
+    final api = SelectionApi(data);
+    addTearDown(api.dispose);
+    await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
+    await tester.pumpAndSettle();
+    await selectVerse(tester, 1, longPress: true);
+
+    final palette = find.byType(ReaderHighlightPalette);
+    final strip = find.descendant(
+      of: palette,
+      matching: find.byType(SingleChildScrollView),
+    );
+    final last = find.byTooltip('Farbe 9');
+    final previous = find.byTooltip('Farbe 8');
+    final first = find.byTooltip('Verheißung');
+    expect(
+      tester.widget<SingleChildScrollView>(strip).scrollDirection,
+      Axis.horizontal,
+    );
+    expect(tester.getSize(palette).height, lessThan(60));
+    expect(
+      tester.getSize(find.byType(ReaderVerseActionBar)).width,
+      greaterThan(290),
+    );
+    final initialCaption = find.text('Verheißung');
+    expect(
+      tester.getCenter(first).dx,
+      lessThan(tester.getCenter(initialCaption).dx),
+    );
+    expect(
+      tester.getCenter(initialCaption).dx,
+      lessThan(tester.getCenter(find.byTooltip('Farbe 2')).dx),
+    );
+    expect(last.hitTestable(), findsNothing);
+    await tester.drag(strip, const Offset(-480, 0));
+    await tester.pumpAndSettle();
+    final lastCenter = tester.getCenter(last);
+    expect(last.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(previous).dy, closeTo(lastCenter.dy, 1));
+    expect(tester.getCenter(previous).dx, lessThan(lastCenter.dx));
+    expect(first.hitTestable(), findsNothing);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
+      'style-9',
+    );
+    expect(last.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(previous).dx, lessThan(tester.getCenter(last).dx));
+    expect(first.hitTestable(), findsNothing);
+    await tester.drag(strip, const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Farbe 9').hitTestable(), findsOneWidget);
+    expect(
+      tester.getCenter(last).dx,
+      lessThan(tester.getCenter(find.text('Farbe 9')).dx),
+    );
+    expect(find.byTooltip('Versmarkierung entfernen'), findsNothing);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
+      isNull,
+    );
+    expect(last.hitTestable(), findsOneWidget);
+    expect(first.hitTestable(), findsNothing);
+    expect(find.text('Farbe 9'), findsNothing);
+    expect(api.actions.map((action) => action['action']), [
+      'setHighlight',
+      'removeHighlight',
+    ]);
   });
 
   testWidgets('verse menu exposes an accessible selection entry', (
@@ -203,9 +532,7 @@ void main() {
       await tester.pumpAndSettle();
       await selectVerse(tester, 1, longPress: true);
       await selectVerse(tester, 3);
-      await tester.tap(find.byTooltip('Auswahl markieren'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Verheißung').last);
+      await tester.tap(find.byTooltip('Verheißung'));
       await tester.pumpAndSettle();
       expect(api.actions.map((a) => asMap(a['fields'])['reference']), [
         'Joh1,1',

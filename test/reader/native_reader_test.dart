@@ -11,6 +11,7 @@ import 'package:akribos_app/features/reader/books.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:akribos_app/features/search/search_screen.dart';
 import 'package:cookie_jar/cookie_jar.dart';
+import 'package:akribos_app/theme/akribos_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -316,8 +317,12 @@ Widget app(
   Widget child, {
   double textScale = 1,
   bool eInk = false,
+  bool eInkColor = false,
   Future<void> Function(String)? open,
 }) => MaterialApp(
+  theme: eInkColor
+      ? buildAkribosTheme(Brightness.light, eInk: true, eInkColor: true)
+      : null,
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
       textScaler: TextScaler.linear(textScale),
@@ -334,11 +339,45 @@ Widget app(
     setTheme: (_) {},
     themeMode: ThemeMode.light,
     eInk: eInk,
+    eInkColor: eInkColor,
     child: Scaffold(body: child),
   ),
 );
 
 void main() {
+  testWidgets('the header follows the visible verse without a tab change', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = ReaderApi(readerFixture());
+    await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bibel 0 · Joh1'), findsOneWidget);
+
+    final scroll = find.byType(CustomScrollView);
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, -30));
+    await gesture.moveBy(const Offset(0, -470));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+
+    expect(
+      find.textContaining(RegExp(r'^Bibel 0 · Joh1,[0-9]+$')),
+      findsOneWidget,
+    );
+    expect(
+      Uri.parse(asString((await api.localStore.read())?['path']))
+          .queryParameters['tab'],
+      endsWith('Joh1'),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('notes search actions wrap on a narrow phone with large text', (
     tester,
   ) async {
@@ -482,6 +521,51 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('scrolling up at the boundary prepends the previous chapter', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fixture = readerFixture()..['versePerLine'] = true;
+    final initial = asMap(asMaps(fixture['columns']).single['initialChapter']);
+    final previous = {...initial};
+    initial['fullTitle'] = 'Johannes 2';
+    initial['navigation'] = {
+      'previous': {'book': 43, 'chapter': 1},
+    };
+    const previousPath = '/api/reader/43/1?resource=BIBLE0';
+    final api = ReaderApi(fixture)..getResponses[previousPath] = previous;
+    addTearDown(api.dispose);
+    await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh2')));
+    await tester.pumpAndSettle();
+    final viewport = find.byType(CustomScrollView);
+    final scroll = tester.widget<CustomScrollView>(viewport).controller!;
+    expect(api.reads, isNot(contains(previousPath)));
+
+    await tester.drag(viewport, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(api.reads, isNot(contains(previousPath)));
+
+    // Start at the clamped edge so a pull must be recognized even if the
+    // scroll position itself does not move before the network response.
+    scroll.jumpTo(scroll.position.minScrollExtent);
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(find.text('Johannes 2')).dy;
+    final gesture = await tester.startGesture(tester.getCenter(viewport));
+    await gesture.moveBy(const Offset(0, 25));
+    await gesture.moveBy(const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(api.reads.where((path) => path == previousPath), hasLength(1));
+    expect(tester.getTopLeft(find.text('Johannes 2')).dy, closeTo(before, 1));
+    expect(scroll.position.extentBefore, greaterThan(500));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'passage picker uses the visible chapter before position reporting settles',

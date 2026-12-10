@@ -5,10 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 
+import '../../theme/akribos_theme.dart';
 import '../../core/json.dart';
 import 'books.dart';
 import 'offline_lexicon_search.dart';
 import 'passage_picker.dart';
+import 'reader_resource_picker.dart';
+import 'reading_scroll.dart';
+import 'reader_bottom_sheet.dart';
 import 'verse_text.dart';
 
 /// Read-only view of packages already validated and loaded by the caller.
@@ -17,20 +21,24 @@ class OfflineReaderScreen extends StatefulWidget {
   const OfflineReaderScreen({
     super.key,
     required this.packages,
+    this.catalog = const [],
     required this.eInk,
     this.initialResourceId,
     this.initialReference,
     this.fontScale = 1,
     this.versePerLine = false,
     this.onPositionChanged,
+    this.focusedReading = false,
+    this.onReadingFocusChanged,
   });
 
-  final List<Json> packages;
+  final List<Json> packages, catalog;
   final bool eInk;
   final String? initialResourceId;
   final Json? initialReference;
   final double fontScale;
-  final bool versePerLine;
+  final bool versePerLine, focusedReading;
+  final ValueChanged<bool>? onReadingFocusChanged;
   final void Function(String resourceId, Json reference)? onPositionChanged;
 
   @override
@@ -166,12 +174,11 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
       final numbers = chapters.putIfAbsent(book, () => []);
       if (numbers.lastOrNull != number) numbers.add(number);
     }
-    final selected = await showModalBottomSheet<String>(
+    final selected = await showReaderBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      sheetAnimationStyle: widget.eInk ? AnimationStyle.noAnimation : null,
       builder: (_) =>
           PassagePicker.local(initial: reference, chapters: chapters),
     );
@@ -190,6 +197,34 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
         return label == selected;
       }),
     );
+  }
+
+  Future<void> _showCatalog() async {
+    final downloaded = {
+      for (final package in _packages)
+        asString(asMap(package['resource'])['id']): package,
+    };
+    final rows = [
+      ...widget.catalog,
+      for (final entry in downloaded.entries)
+        if (!widget.catalog.any((row) => row['id'] == entry.key))
+          asMap(entry.value['resource']),
+    ];
+    final selected = await showReaderBottomSheet<Json>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => ReaderResourcePicker(
+        initial: rows,
+        offlineIds: downloaded.keys.toSet(),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final package = _packages
+        .where((item) => asMap(item['resource'])['id'] == selected['id'])
+        .firstOrNull;
+    if (package != null) _selectPackage(package);
   }
 
   void _selectPackage(Json package) {
@@ -405,7 +440,7 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
       return;
     }
     var selected = 0;
-    showModalBottomSheet<void>(
+    showReaderBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (context) => FractionallySizedBox(
@@ -515,7 +550,7 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
             'chapter': asInt(current['chapter']),
           };
     final scaler = widget.fontScale.clamp(.7, 2.0);
-    final colors = widget.eInk
+    final colors = widget.eInk && !AkribosThemeTokens.of(context).eInkColor
         ? const ColorScheme.light(
             primary: Colors.black,
             onSurface: Colors.black,
@@ -528,97 +563,137 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
         scaffoldBackgroundColor: widget.eInk ? Colors.white : null,
       ),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Offline lesen')),
-        body: _packages.isEmpty
-            ? const Center(child: Text('Keine Offline-Werke verfügbar.'))
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Column(
+        body: Column(
+          children: [
+            ReadingChrome(
+              visible: !widget.focusedReading,
+              child: AppBar(primary: false, title: const Text('Offline lesen')),
+            ),
+            Expanded(
+              child: _packages.isEmpty
+                  ? const Center(child: Text('Keine Offline-Werke verfügbar.'))
+                  : Column(
                       children: [
-                        DropdownButtonFormField<String>(
-                          key: ValueKey(asString(resource['id'])),
-                          initialValue: asString(resource['id']),
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Werk'),
-                          items: [
-                            for (final p in _packages)
-                              DropdownMenuItem(
-                                value: asString(asMap(p['resource'])['id']),
-                                child: Text(
-                                  asString(asMap(p['resource'])['name']),
-                                  overflow: TextOverflow.ellipsis,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Column(
+                            children: [
+                              ReadingChrome(
+                                visible: !widget.focusedReading,
+                                child: Column(
+                                  children: [
+                                    DropdownButtonFormField<String>(
+                                      key: ValueKey(asString(resource['id'])),
+                                      initialValue: asString(resource['id']),
+                                      isExpanded: true,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Werk',
+                                      ),
+                                      items: [
+                                        for (final p in _packages)
+                                          DropdownMenuItem(
+                                            value: asString(
+                                              asMap(p['resource'])['id'],
+                                            ),
+                                            child: Text(
+                                              asString(
+                                                asMap(p['resource'])['name'],
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                      ],
+                                      onChanged: (id) => _selectPackage(
+                                        _packages.firstWhere(
+                                          (p) =>
+                                              asMap(p['resource'])['id'] == id,
+                                        ),
+                                      ),
+                                    ),
+                                    if (widget.catalog.isNotEmpty)
+                                      TextButton(
+                                        onPressed: _showCatalog,
+                                        child: const Text(
+                                          'Alle Werke anzeigen',
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                          ],
-                          onChanged: (id) => _selectPackage(
-                            _packages.firstWhere(
-                              (p) => asMap(p['resource'])['id'] == id,
-                            ),
-                          ),
-                        ),
-                        if (reference != null)
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: _pickPassage,
-                              icon: const Icon(Icons.menu_book_outlined),
-                              label: Text(
-                                'Buch und Kapitel · ${referenceLabel(reference)}',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (widget.eInk)
-                    const SizedBox(
-                      height: 2,
-                      width: double.infinity,
-                      child: ColoredBox(color: Colors.black),
-                    ),
-                  Expanded(
-                    child: resource['kind'] == 'lexicon'
-                        ? _OfflineLexicon(
-                            key: ValueKey(resource['id']),
-                            entries: _package['entries'] as List,
-                            scale: scaler,
-                          )
-                        : _chapters.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'Dieses Werk enthält keine Offline-Kapitel.',
-                            ),
-                          )
-                        : CustomScrollView(
-                            key: _viewport,
-                            controller: _scroll,
-                            center: _center,
-                            slivers: [
-                              SliverList.builder(
-                                itemCount: _anchor,
-                                itemBuilder: (context, i) => _buildChapter(
-                                  _anchor - i - 1,
-                                  resource,
-                                  scaler,
+                              if (reference != null)
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    onPressed: widget.focusedReading
+                                        ? () => widget.onReadingFocusChanged
+                                              ?.call(false)
+                                        : _pickPassage,
+                                    icon: const Icon(Icons.menu_book_outlined),
+                                    label: Text(
+                                      'Buch und Kapitel · ${referenceLabel(reference)}',
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              SliverList.builder(
-                                key: _center,
-                                itemCount: _chapters.length - _anchor,
-                                itemBuilder: (context, i) => _buildChapter(
-                                  _anchor + i,
-                                  resource,
-                                  scaler,
-                                ),
-                              ),
                             ],
                           ),
-                  ),
-                ],
-              ),
+                        ),
+                        if (widget.eInk)
+                          const SizedBox(
+                            height: 2,
+                            width: double.infinity,
+                            child: ColoredBox(color: Colors.black),
+                          ),
+                        Expanded(
+                          child: resource['kind'] == 'lexicon'
+                              ? _OfflineLexicon(
+                                  key: ValueKey(resource['id']),
+                                  entries: _package['entries'] as List,
+                                  scale: scaler,
+                                )
+                              : _chapters.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Dieses Werk enthält keine Offline-Kapitel.',
+                                  ),
+                                )
+                              : ReadingScroll(
+                                  onFocusChanged: resource['kind'] == 'bible'
+                                      ? widget.onReadingFocusChanged
+                                      : null,
+                                  child: CustomScrollView(
+                                    key: _viewport,
+                                    controller: _scroll,
+                                    center: _center,
+                                    slivers: [
+                                      SliverList.builder(
+                                        itemCount: _anchor,
+                                        itemBuilder: (context, i) =>
+                                            _buildChapter(
+                                              _anchor - i - 1,
+                                              resource,
+                                              scaler,
+                                            ),
+                                      ),
+                                      SliverList.builder(
+                                        key: _center,
+                                        itemCount: _chapters.length - _anchor,
+                                        itemBuilder: (context, i) =>
+                                            _buildChapter(
+                                              _anchor + i,
+                                              resource,
+                                              scaler,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
