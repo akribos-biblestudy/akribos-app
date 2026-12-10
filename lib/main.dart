@@ -74,6 +74,7 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
   final _shellKey = GlobalKey<_AppShellState>();
   ThemeMode _theme = ThemeMode.system;
   bool _eInk = false;
+  bool _eInkColor = false;
   @override
   void initState() {
     super.initState();
@@ -97,6 +98,7 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
           orElse: () => ThemeMode.system,
         );
         _eInk = preferences.getBool('eInk') ?? false;
+        _eInkColor = preferences.getBool('eInkColor') ?? false;
       });
     }
   }
@@ -122,6 +124,13 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
     SharedPreferences.getInstance().then((p) => p.setBool('eInk', enabled));
   }
 
+  void _setEInkColor(bool enabled) {
+    setState(() => _eInkColor = enabled);
+    SharedPreferences.getInstance().then(
+      (p) => p.setBool('eInkColor', enabled),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -137,7 +146,7 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
     locale: const Locale('de'),
     supportedLocales: const [Locale('de'), Locale('en')],
     localizationsDelegates: const [...GlobalMaterialLocalizations.delegates],
-    theme: appTheme(Brightness.light, eInk: _eInk),
+    theme: appTheme(Brightness.light, eInk: _eInk, eInkColor: _eInkColor),
     darkTheme: appTheme(Brightness.dark),
     themeMode: _eInk ? ThemeMode.light : _theme,
     builder: (context, child) => AppScope(
@@ -157,6 +166,8 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
       themeMode: _theme,
       eInk: _eInk,
       setEInk: _setEInk,
+      eInkColor: _eInkColor,
+      setEInkColor: _setEInkColor,
       updates: _updates,
       openUpdateStore: () async {
         await _shellKey.currentState?._openUpdateStore();
@@ -177,13 +188,18 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
       enableLinks: widget.enableLinks,
       eInk: _eInk,
       setEInk: _setEInk,
+      eInkColor: _eInkColor,
+      setEInkColor: _setEInkColor,
       updates: _updates,
     ),
   );
 }
 
-ThemeData appTheme(Brightness brightness, {bool eInk = false}) =>
-    buildAkribosTheme(brightness, eInk: eInk);
+ThemeData appTheme(
+  Brightness brightness, {
+  bool eInk = false,
+  bool eInkColor = false,
+}) => buildAkribosTheme(brightness, eInk: eInk, eInkColor: eInkColor);
 
 class _AppShell extends StatefulWidget {
   const _AppShell({
@@ -194,13 +210,15 @@ class _AppShell extends StatefulWidget {
     required this.enableLinks,
     required this.eInk,
     required this.setEInk,
+    required this.eInkColor,
+    required this.setEInkColor,
     required this.updates,
   });
   final AppApi api;
   final ThemeMode themeMode;
   final void Function(ThemeMode) setTheme;
-  final bool enableLinks, eInk;
-  final void Function(bool) setEInk;
+  final bool enableLinks, eInk, eInkColor;
+  final void Function(bool) setEInk, setEInkColor;
   final AppUpdateController updates;
   @override
   State<_AppShell> createState() => _AppShellState();
@@ -1521,6 +1539,8 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
       themeMode: widget.themeMode,
       eInk: widget.eInk,
       setEInk: widget.setEInk,
+      eInkColor: widget.eInkColor,
+      setEInkColor: widget.setEInkColor,
       notesChapter: _notesChapter,
       notesChapterEnabled: _notesChapterEnabled,
       setNotesChapterEnabled: _setNotesChapterEnabled,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 
+import '../../theme/akribos_theme.dart';
 import '../../core/json.dart';
 import 'books.dart';
 import 'offline_lexicon_search.dart';
@@ -515,7 +516,7 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
             'chapter': asInt(current['chapter']),
           };
     final scaler = widget.fontScale.clamp(.7, 2.0);
-    final colors = widget.eInk
+    final colors = widget.eInk && !AkribosThemeTokens.of(context).eInkColor
         ? const ColorScheme.light(
             primary: Colors.black,
             onSurface: Colors.black,

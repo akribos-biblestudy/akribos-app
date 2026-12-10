@@ -124,3 +124,8 @@ und die aktuelle Navigation; Telegram zeigt das jeweilige Design in den verlinkt
 Release-Beiträgen. Diese externen Bilder sind ausschließlich Referenzquellen und werden
 nicht in der App oder im Repository übernommen. Eigene Abbildungen müssen aus der echten
 Akribos-Oberfläche stammen; tatsächliche Prüfstände stehen separat in VALIDATION.md.
+
+Der E-Ink-Modus bietet Schwarzweiß und Farb-E-Ink. Beide Varianten verwenden
+weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
+Farb-E-Ink ergänzt kontrastreiche Akzente und farbige, weiterhin beschriftete
+Tabgruppen. Die Geräteauswahl bleibt eine lokale Einstellung.
