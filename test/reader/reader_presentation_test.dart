@@ -79,7 +79,7 @@ void main() {
       same(controller),
     );
 
-    await tester.tap(find.textContaining(RegExp(r'^Bibel 0 · Joh1,[0-9]+$')));
+    await tester.tap(find.byTooltip('Lesemenüs einblenden'));
     await tester.pumpAndSettle();
     expect(menus, findsOneWidget);
     expect(find.text('Suchen'), findsOneWidget);
@@ -321,7 +321,8 @@ void main() {
       final moved = await api.localStore.read();
       expect(asInt(controller.reference['verse']), greaterThan(16));
       final currentVerse = '${controller.reference['verse']}';
-      await tester.tap(find.text('Bibel 0 · Joh1,$currentVerse'));
+      expect(find.text('Joh1,$currentVerse'), findsOneWidget);
+      await tester.tap(find.byTooltip('Lesemenüs einblenden'));
       await tester.pumpAndSettle();
 
       await changePresentation('Versweise');
