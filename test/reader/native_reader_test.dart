@@ -11,6 +11,7 @@ import 'package:akribos_app/features/reader/books.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:akribos_app/features/search/search_screen.dart';
 import 'package:cookie_jar/cookie_jar.dart';
+import 'package:akribos_app/theme/akribos_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -316,8 +317,12 @@ Widget app(
   Widget child, {
   double textScale = 1,
   bool eInk = false,
+  bool eInkColor = false,
   Future<void> Function(String)? open,
 }) => MaterialApp(
+  theme: eInkColor
+      ? buildAkribosTheme(Brightness.light, eInk: true, eInkColor: true)
+      : null,
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
       textScaler: TextScaler.linear(textScale),
@@ -334,6 +339,7 @@ Widget app(
     setTheme: (_) {},
     themeMode: ThemeMode.light,
     eInk: eInk,
+    eInkColor: eInkColor,
     child: Scaffold(body: child),
   ),
 );

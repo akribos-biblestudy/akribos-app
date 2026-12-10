@@ -2614,6 +2614,8 @@ class _ChapterPaneState extends State<_ChapterPane> {
   List<Json> _highlights(Json chapter, Json cell) {
     final verse = asInt(cell['verse']);
     final cellEnd = asInt(cell['verseEnd'], verse);
+    final scope = AppScope.of(context);
+    final showHighlightLabels = scope.eInk && !scope.eInkColor;
     final items = asMaps(chapter['highlights']);
     int endOf(Json item) => asInt(item['endVerse'], asInt(item['verse']));
     bool sameStyle(Json a, Json b) => a['styleId'] != null
@@ -2662,7 +2664,7 @@ class _ChapterPaneState extends State<_ChapterPane> {
             'name': item['name'],
             // Whole-verse selections are stored as one row per verse. Show
             // the label only where a consecutive run of the same style ends.
-            'label': AppScope.of(context).eInk && !hasLaterVisibleVerse(item),
+            'label': showHighlightLabels && !hasLaterVisibleVerse(item),
           },
     ];
   }
@@ -2725,7 +2727,8 @@ class _ChapterPaneState extends State<_ChapterPane> {
             onWord: first.onWord,
             fontSize: 19 * widget.fontScale,
             highlights: first.highlights,
-            showHighlightLabels: AppScope.of(context).eInk,
+            showHighlightLabels:
+                AppScope.of(context).eInk && !AppScope.of(context).eInkColor,
             direction: widget.resource['direction'] == 'rtl'
                 ? TextDirection.rtl
                 : TextDirection.ltr,

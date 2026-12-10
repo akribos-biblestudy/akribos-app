@@ -6,6 +6,7 @@ import 'package:akribos_app/core/json.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
 import 'package:akribos_app/features/reader/verse_text.dart';
 import 'package:akribos_app/features/search/search_screen.dart';
+import 'package:akribos_app/theme/akribos_theme.dart';
 import 'package:akribos_app/widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -75,6 +76,64 @@ void main() {
     });
     expect(pixels, greaterThan(rect.width * .9));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('color E-Ink paints a saturated opaque underline', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAkribosTheme(Brightness.light, eInk: true, eInkColor: true),
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: boundary,
+            child: const VerseText(
+              segments: ['Am Anfang war das Wort.'],
+              selectable: false,
+              highlights: [
+                {'start': 0, 'end': 10000, 'color': '#fff3b0'},
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final marker = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<VerseMarkerPainter>()
+        .single;
+    final rect = marker.rectangles(marker.ranges.single).single;
+    final band = await tester.runAsync(() async {
+      final image =
+          await (boundary.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary)
+              .toImage();
+      final pixels = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      final x = rect.center.dx.floor();
+      final bottom = rect.bottom.floor();
+      final result = [
+        for (var y = bottom - 3; y < bottom; y++)
+          pixels.getUint32((y * image.width + x) * 4),
+      ];
+      image.dispose();
+      return result;
+    });
+    expect(marker.colorEInk, isTrue);
+    expect(
+      band,
+      everyElement(
+        predicate<int>((pixel) {
+          final red = pixel >> 24, blue = (pixel >> 8) & 255;
+          return red > 150 && blue < 60 && (pixel & 255) == 255;
+        }),
+      ),
+    );
   });
 
   testWidgets('a fresh reader starts with justified flow paragraphs', (

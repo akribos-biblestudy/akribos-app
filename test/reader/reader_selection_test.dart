@@ -168,8 +168,34 @@ void main() {
         .paragraph!
         .text
         .toPlainText(includeSemanticsLabels: false);
-    expect(text, contains('(Markiert: Verheißung)'));
+    expect(text, contains('Verheißung\n1\u00a0'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('color E-Ink names a marked verse only while it is selected', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = SelectionApi(readerFixture()..['versePerLine'] = false);
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      app(api, const ReaderScreen(path: '/Joh1'), eInk: true, eInkColor: true),
+    );
+    await tester.pumpAndSettle();
+    String displayedText() => tester
+        .state<VerseTextState>(find.byType(VerseText).first)
+        .paragraph!
+        .text
+        .toPlainText(includeSemanticsLabels: false);
+    expect(displayedText(), isNot(contains('Verheißung')));
+    await selectVerse(tester, 1, longPress: true, flow: true);
+    expect(displayedText(), contains('Verheißung\n1\u00a0'));
+    expect(displayedText(), isNot(contains('(Markiert:')));
+    await selectVerse(tester, 1, flow: true);
+    expect(displayedText(), isNot(contains('Verheißung')));
   });
 
   testWidgets('verse menu exposes an accessible selection entry', (
