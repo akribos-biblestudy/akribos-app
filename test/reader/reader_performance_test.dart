@@ -402,29 +402,35 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final api = DelayedReaderApi(readerFixture());
-      await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
+      final controller = ReaderController();
+      await tester.pumpWidget(
+        app(api, ReaderScreen(path: '/Joh1', controller: controller)),
+      );
       await tester.pumpAndSettle();
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -440));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byTooltip('In diesem Werk suchen'), findsNothing);
-      await tester.tap(find.byTooltip('Tab-Einstellungen'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.tap(find.text('In diesem Werk suchen'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.enterText(find.byType(TextField), 'Hoffnung');
-      await tester.tap(find.text('Übernehmen'));
       await tester.pumpAndSettle();
-      final snapshot = (await api.localStore.read())!;
-      final parameters = Uri.parse(asString(snapshot['path'])).queryParameters;
+      expect(await controller.flush(), isTrue);
+      final position = (await api.localStore.read())!;
+      final previousAppPath = Uri.parse(asString(position['path']));
+      final legacyPath = previousAppPath.replace(
+        queryParameters: {
+          ...previousAppPath.queryParametersAll,
+          'search': '1.1:Hoffnung',
+        },
+      );
+      // Older versions could create a tab search. Its saved location and
+      // query still have to survive upgrades with only the local snapshot.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await api.localStore.write(
+        legacyPath.toString(),
+        versePerLine: position['versePerLine'] == true,
+      );
+      final parameters = legacyPath.queryParameters;
       expect(parameters['search'], '1.1:Hoffnung');
       expect(parameters['tab'], matches(RegExp(r'Joh1,[0-9]+$')));
       expect(api.requests, isEmpty);
       expect(api.actions, isEmpty);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
       await tester.pumpWidget(app(api, const ReaderScreen(path: '/')));
       await tester.pumpAndSettle();
       expect(
@@ -564,7 +570,13 @@ void main() {
       expect(identical(restored, scroll), isTrue);
       expect(restored.offset, closeTo(offset, 1));
       expect(api.pages, hasLength(1));
-      expect(api.gets, isEmpty);
+      expect(
+        api.gets,
+        unorderedEquals([
+          '/api/reader/resources/BIBLE0/navigation',
+          '/api/reader/resources/BIBLE1/navigation',
+        ]),
+      );
       expect(api.requests, isEmpty);
       expect(api.actions, isEmpty);
       expect(
