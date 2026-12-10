@@ -515,6 +515,25 @@ class AppApi {
     return asMaps(result.data['readerResources']);
   }
 
+  final _readerNavigationRequests = <(int, String), Future<List<dynamic>>>{};
+
+  Future<List<dynamic>> loadReaderNavigation(String resourceId) {
+    final key = (offlineIdentityGeneration, resourceId);
+    return _readerNavigationRequests.putIfAbsent(key, () async {
+      try {
+        final resource = Uri.encodeComponent(resourceId);
+        final response = asMap(
+          await get('/api/reader/resources/$resource/navigation'),
+        );
+        final books = response['books'];
+        if (books is! List) throw const FormatException('Invalid chapter list');
+        return books;
+      } finally {
+        _readerNavigationRequests.remove(key);
+      }
+    });
+  }
+
   Future<Json> page(String path) async {
     safeUri(path);
     final result = await _envelope(

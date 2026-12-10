@@ -231,6 +231,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   Json? _failedActivation;
   bool _busy = false, _dirty = false;
   int _revision = 0;
+  final _warmedNavigation = <String>{};
   String? _saveError;
   String? _mobileTile;
   bool _versePerLine = false;
@@ -1096,6 +1097,32 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
+  Future<void> _warmNavigation(Json resource) async {
+    final id = asString(resource['id']);
+    if (id.isEmpty ||
+        resource['kind'] == 'lexicon' ||
+        !_warmedNavigation.add(id)) {
+      return;
+    }
+    final api = _scope!.api;
+    final generation = api.offlineIdentityGeneration;
+    final cache = ReaderMetadataCache(api.origin, widget.store.userId);
+    final key = 'navigation:$id';
+    try {
+      if (await cache.read(key) != null ||
+          !mounted ||
+          generation != api.offlineIdentityGeneration) {
+        return;
+      }
+      final rows = await api.loadReaderNavigation(id);
+      if (mounted && generation == api.offlineIdentityGeneration) {
+        await cache.write(key, rows);
+      }
+    } catch (_) {
+      // The chooser can retry on demand.
+    }
+  }
+
   Future<void> _goTo(Json tile, Json tab) async {
     // The reader reports scroll positions after a pause. Capture the visible
     // location before opening the picker, including while a tab is activating.
@@ -1113,6 +1140,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         initial: reference,
         resourceId: asString(tab['resourceId']),
         api: _scope!.api,
+        cache: ReaderMetadataCache(_scope!.api.origin, widget.store.userId),
         isLexicon: asMaps(_data['readerResources']).any(
           (resource) =>
               resource['id'] == tab['resourceId'] &&
@@ -2046,6 +2074,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       (resource) => resource['id'] == selectedTab['resourceId'],
       orElse: () => {},
     );
+    if (widget.active) unawaited(_warmNavigation(selectedResource));
     final resourceName = asString(
       selectedResource['name'],
       _resourceTitle(selectedTab),

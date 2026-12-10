@@ -235,3 +235,9 @@ Origin und Konto getrennt und offline nach bestätigter lokaler Identität sicht
 Nur tatsächlich heruntergeladene und für die Offline-Lesung zugelassene Pakete
 lassen sich offline öffnen. Online prüft der Server die aktuellen Leserechte
 beim Öffnen eines Werks.
+
+Die native Buch- und Kapitelauswahl zeigt pro Werk die zuletzt geladene
+Navigationsliste sofort und aktualisiert sie im Hintergrund. Die App lädt die
+Liste eines sichtbaren Werks ohne Cache beim Lesen vor. 401, 403 und 404
+verwerfen die gespeicherte Liste. Heruntergeladene Werke beziehen die verfügbaren
+Kapitel direkt aus ihrem Offline-Paket.
