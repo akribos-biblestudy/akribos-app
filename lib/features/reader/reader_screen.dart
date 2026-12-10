@@ -3159,13 +3159,13 @@ class _ChapterPaneState extends State<_ChapterPane> {
       reference: selection.references.length == 1
           ? referenceLabel(selection.references.single)
           : '${selection.references.length} Verse',
+      selectionCount: selection.references.length,
       styles: selection.styles,
       marks: marks.values.toList(),
       activeStyleId: activeStyle,
       onChoose: action == null ? null : (id) => action('highlight:$id'),
-      onRemove: action != null && wholeStyles.any((styles) => styles.isNotEmpty)
-          ? () => action('removeHighlight')
-          : null,
+      canRemove: wholeStyles.any((styles) => styles.isNotEmpty),
+      onRemove: action == null ? null : () => action('removeHighlight'),
       onLogin: selection.onLogin,
     );
   }

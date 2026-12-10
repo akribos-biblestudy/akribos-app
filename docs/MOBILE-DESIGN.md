@@ -68,8 +68,9 @@ keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 
 Langes Drücken wählt einen Vers; weitere Berührungen fügen Verse hinzu oder entfernen sie aus
 der Auswahl. Über oder unter dem zuletzt ausgewählten Vers öffnet sich die
-Markierungspalette. Sie zeigt die gespeicherte Farbe mit ihrem Namen und übernimmt eine
-neue Farbe direkt für die Auswahl. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
+Markierungspalette als waagerecht wischbare Zeile. Die aktive Farbe steht mit ihrem
+Namen vorne, und bei einer Versmarkierung bleibt der Löschknopf links stehen. Eine
+neue Farbe wird direkt für die Auswahl übernommen. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
 Teilen und das Aufheben der Auswahl. Die Versnummer bietet im Versmenü zusätzlich einen
 zugänglichen Einstieg in die Auswahl. Notizen verknüpfen die gewählten Stellen einzeln.
 Ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
@@ -137,7 +138,12 @@ Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen wird der vorhandene Stri
 und reicht von der Versnummer bis zum Versende. Den Markierungsnamen zeigt die Palette
 am Vers. Die Geräteauswahl bleibt lokal.
 
-Die App startet im System-Vollbild. Beim Weiterlesen gleitet die obere Menüleiste nach
-oben und die untere nach unten. Beide verblassen dabei auch im E-Ink-Modus. Die
+Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
+Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
+die obere Menüleiste nach oben und die untere nach unten. Beide verblassen dabei auch im E-Ink-Modus. Die
 Stellenleiste bleibt sichtbar und öffnet die ausgeblendeten Menüs per Tipp. Bei
 reduzierter Bewegung in den Systemeinstellungen wechseln die Leisten sofort.
+
+
+Beim Scrollen lädt der Online-Reader die angrenzenden Kapitel in beide Richtungen
+nach. Beim Nachladen nach oben bleibt die aktuelle Textposition erhalten.

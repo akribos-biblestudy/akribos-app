@@ -49,18 +49,22 @@ class ReaderHighlightPalette extends StatelessWidget {
   const ReaderHighlightPalette({
     super.key,
     required this.reference,
+    required this.selectionCount,
     required this.styles,
     required this.marks,
     required this.activeStyleId,
     required this.onChoose,
+    this.canRemove = false,
     this.onRemove,
     this.onLogin,
   });
 
   final String reference;
+  final int selectionCount;
   final List<Json> styles, marks;
   final String? activeStyleId;
   final ValueChanged<String>? onChoose;
+  final bool canRemove;
   final VoidCallback? onRemove, onLogin;
 
   @override
@@ -79,77 +83,133 @@ class ReaderHighlightPalette extends StatelessWidget {
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        primary: false,
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 5),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              reference,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelLarge,
-            ),
-            if (onLogin != null)
-              TextButton(
-                onPressed: onLogin,
-                child: const Text('Anmelden zum Markieren'),
-              )
-            else ...[
-              if (marks.isEmpty)
-                const Text('Unmarkiert')
-              else
-                for (final mark in marks)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _swatch(context, mark, size: 12),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            '${asString(mark['name'], 'Markierung')}${mark['resourceId'] != null ? ' (Teilbereich)' : ''}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              if (styles.isEmpty)
-                const Text('Keine Markierungsfarben vorhanden.'),
-              Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final style in styles)
-                    Semantics(
-                      selected: style['id'] == activeStyleId,
-                      child: IconButton(
-                        tooltip: asString(style['name'], 'Markieren'),
-                        onPressed: onChoose == null
-                            ? null
-                            : () => onChoose!(asString(style['id'])),
-                        icon: _swatch(
-                          context,
-                          style,
-                          selected: style['id'] == activeStyleId,
-                        ),
-                      ),
-                    ),
-                  if (onRemove != null)
-                    IconButton(
-                      tooltip: 'Versmarkierung entfernen',
-                      onPressed: onRemove,
-                      icon: const Icon(Icons.format_color_reset_outlined),
-                    ),
-                ],
-              ),
-            ],
-          ],
+      child: Semantics(
+        label: 'Markierung $reference',
+        explicitChildNodes: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: onLogin != null
+              ? TextButton(
+                  onPressed: onLogin,
+                  child: const Text('Anmelden zum Markieren', maxLines: 1),
+                )
+              : _colorRow(context),
         ),
       ),
+    );
+  }
+
+  Widget _colorRow(BuildContext context) {
+    final active = styles
+        .where((style) => style['id'] == activeStyleId)
+        .firstOrNull;
+    final otherMarks = marks
+        .where(
+          (mark) =>
+              mark['resourceId'] != null ||
+              active == null ||
+              mark['styleId'] != activeStyleId,
+        )
+        .map(
+          (mark) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: _namedColor(context, mark, size: 14),
+          ),
+        );
+    final showMarksFirst = selectionCount == 1 && active == null;
+    return Row(
+      children: [
+        if (canRemove)
+          IconButton(
+            tooltip: 'Versmarkierung entfernen',
+            onPressed: onRemove,
+            icon: const Icon(Icons.format_color_reset_outlined),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            key: ValueKey(activeStyleId),
+            scrollDirection: Axis.horizontal,
+            primary: false,
+            child: Row(
+              children: [
+                if (selectionCount > 1)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('$selectionCount Verse'),
+                  ),
+                if (active != null)
+                  _colorButton(context, active, selected: true),
+                if (showMarksFirst) ...otherMarks,
+                if (styles.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('Keine Markierungsfarben vorhanden.'),
+                  ),
+                for (final style in styles)
+                  if (style != active) _colorButton(context, style),
+                if (!showMarksFirst) ...otherMarks,
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _colorButton(
+    BuildContext context,
+    Json style, {
+    bool selected = false,
+  }) {
+    final name = asString(style['name'], 'Markieren');
+    final choose = onChoose;
+    final onPressed = choose == null
+        ? null
+        : () => choose(asString(style['id']));
+    if (!selected) {
+      return IconButton(
+        tooltip: name,
+        onPressed: onPressed,
+        icon: _swatch(context, style),
+      );
+    }
+    return Semantics(
+      selected: true,
+      child: Tooltip(
+        message: name,
+        child: TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            minimumSize: const Size(48, 48),
+          ),
+          child: _namedColor(context, style, selected: true),
+        ),
+      ),
+    );
+  }
+
+  Widget _namedColor(
+    BuildContext context,
+    Json style, {
+    double size = 27,
+    bool selected = false,
+  }) {
+    final name = asString(style['name'], 'Markierung');
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _swatch(context, style, size: size, selected: selected),
+        const SizedBox(width: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 120),
+          child: Text(
+            style['resourceId'] != null ? '$name (Teilbereich)' : name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 

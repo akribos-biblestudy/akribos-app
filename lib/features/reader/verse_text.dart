@@ -940,14 +940,14 @@ class VerseMarkerPainter extends CustomPainter {
     final left = rect.left, right = rect.right, width = rect.width;
     final baseline = rect.bottom - thickness / 2;
     final bend =
-        (width * .023).clamp(.24, 1.85) *
-        (.65 + random.nextDouble() * .65) *
+        (width * .016).clamp(.22, 1.32) *
+        (.83 + random.nextDouble() * .32) *
         (random.nextBool() ? 1 : -1);
-    final knee = .42 + random.nextDouble() * .28;
-    final tilt = (random.nextDouble() - .5) * 1.2;
+    final knee = .46 + random.nextDouble() * .20;
+    final tilt = (random.nextDouble() - .5) * .75;
     final half = thickness / 2;
-    final startHalf = half * (.50 + random.nextDouble() * .40);
-    final endHalf = half * (.30 + random.nextDouble() * .48);
+    final startHalf = half * (.62 + random.nextDouble() * .27);
+    final endHalf = half * (.48 + random.nextDouble() * .28);
     final leftY = baseline + tilt;
     final middleY = baseline - bend * .32;
     final rightY = baseline - tilt;

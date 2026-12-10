@@ -273,7 +273,7 @@ void main() {
     expect(window.center.dx, closeTo(before.center.dx, 1));
     expect(window.bottom <= before.top || window.top >= before.bottom, isTrue);
     expect(tester.getRect(verse), before);
-    expect(find.text('Unmarkiert'), findsOneWidget);
+    expect(find.byTooltip('Versmarkierung entfernen'), findsNothing);
     expect(api.actions, isEmpty);
     final scroll = tester.widget<CustomScrollView>(
       find.byType(CustomScrollView).first,
@@ -301,7 +301,7 @@ void main() {
     expect(find.text('Verheißung'), findsOneWidget);
     await tester.tap(find.byTooltip('Versmarkierung entfernen'));
     await tester.pumpAndSettle();
-    expect(find.text('Unmarkiert'), findsOneWidget);
+    expect(find.byTooltip('Versmarkierung entfernen'), findsNothing);
     expect(api.actions.map((action) => action['action']), [
       'setHighlight',
       'setHighlight',
@@ -313,6 +313,61 @@ void main() {
       'Joh1,2',
     ]);
   });
+
+  testWidgets(
+    'colors scroll in one row and the remove button stays at the start',
+    (tester) async {
+      tester.view.physicalSize = const Size(350, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final data = readerFixture();
+      final styles = data['highlightStyles'] as List;
+      for (var index = 2; index <= 9; index++) {
+        styles.add({
+          'id': 'style-$index',
+          'name': 'Farbe $index',
+          'color': '#e57a8b',
+        });
+      }
+      final api = SelectionApi(data);
+      addTearDown(api.dispose);
+      await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
+      await tester.pumpAndSettle();
+      await selectVerse(tester, 1, longPress: true);
+
+      final palette = find.byType(ReaderHighlightPalette);
+      final strip = find.descendant(
+        of: palette,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final remove = find.byTooltip('Versmarkierung entfernen');
+      final last = find.byTooltip('Farbe 9');
+      final anchor = tester.getCenter(remove);
+      expect(
+        tester.widget<SingleChildScrollView>(strip).scrollDirection,
+        Axis.horizontal,
+      );
+      expect(tester.getSize(palette).height, lessThan(60));
+      expect(
+        tester.getCenter(find.byTooltip('Verheißung')).dx,
+        greaterThan(anchor.dx),
+      );
+      expect(last.hitTestable(), findsNothing);
+      await tester.drag(strip, const Offset(-480, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(remove), anchor);
+      expect(tester.getCenter(last).dy, closeTo(anchor.dy, 1));
+      expect(last.hitTestable(), findsOneWidget);
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
+        'style-9',
+      );
+      expect(find.text('Farbe 9').hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('verse menu exposes an accessible selection entry', (
     tester,

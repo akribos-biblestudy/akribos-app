@@ -179,8 +179,9 @@ neutral swatches, including catalogue grey, achromatic. The selected
 verse thickens its existing underline and extends it from the verse number to the end.
 Existing word-range colors are painted on their segment of the same stroke.
 A selection opens the color
-palette centered above or below the most recently selected verse in its pane. The
-palette displays saved colors and names, applies whole-verse styles to the selected
+palette centered above or below the most recently selected verse in its pane. A
+single horizontal strip scrolls independently of its leading remove button. That
+button appears only for existing whole-verse marks. The palette displays colors and names, applies whole-verse styles to the selected
 verses and stays open after a successful change. It tracks the verse within the
 viewport without affecting paragraph layout or word indices. The right-hand selection
 toolbar retains collections, notes, sharing and clearing the selection. The separate
@@ -311,7 +312,10 @@ Der lokale Werkkatalog enthält ausschließlich Anzeige-Metadaten. Nach Server
 und Konto getrennt speichern und nach Offline-Identitätsprüfung anzeigen.
 Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
 
-Die App blendet ihre Systemleisten ab dem Start aus. Die Lesemenüs reagieren
+Die App blendet ihre Systemleisten ab dem Start aus. Die Kopfleiste nutzt den
+oberen Bildschirmrand, lässt Kameraaussparungen frei und hält seitlichen Abstand
+für abgerundete Ecken. Auch bei ausgeblendeter Kopfleiste bleibt der Lesebereich
+unter dem oberen sicheren Rand. Die Lesemenüs reagieren
 auf vertikale Nutzergesten im Bibeltext und auf einen Tipp auf die Stellenleiste.
 Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.
 Der Scrollcontroller des Readers bleibt eingebunden. Die Animation gilt auch für
@@ -322,3 +326,7 @@ route animation as the native sheet handle. Keep the content at its scroll bound
 while the complete sheet moves. A short drag settles the route back in place.
 A completed drag slides out from the released position, including in E-Ink mode.
 System reduced motion remains effective.
+
+Online chapter streams preload in the direction of a user scroll, including a
+pull at either clamped edge. The anchored center sliver stays on the same verse
+when earlier chapters are prepended. Each failed edge keeps its own manual retry.
