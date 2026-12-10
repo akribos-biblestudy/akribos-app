@@ -43,7 +43,7 @@ class _ReadingScrollState extends State<ReadingScroll> {
       );
 }
 
-/// Grow or collapse an app control without replacing the reader underneath it.
+/// Slide and fade an app control while returning its space to the reader.
 class ReadingChrome extends StatelessWidget {
   const ReadingChrome({
     super.key,
@@ -60,9 +60,15 @@ class ReadingChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (View.of(context)
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
       return visible ? child : const SizedBox.shrink();
     }
+    final exit = axis == Axis.vertical
+        ? Offset(0, alignment.y)
+        : Offset(alignment.x, 0);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 260),
       switchInCurve: Curves.easeOutCubic,
@@ -82,7 +88,10 @@ class ReadingChrome extends StatelessWidget {
         axis: axis,
         alignment: alignment,
         sizeFactor: animation,
-        child: FadeTransition(opacity: animation, child: content),
+        child: SlideTransition(
+          position: Tween(begin: exit, end: Offset.zero).animate(animation),
+          child: FadeTransition(opacity: animation, child: content),
+        ),
       ),
       child: visible
           ? KeyedSubtree(key: const ValueKey(true), child: child)

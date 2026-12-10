@@ -12,23 +12,34 @@ Future<T?> showReaderBottomSheet<T>({
   Color? backgroundColor,
   Color? barrierColor,
   ShapeBorder? shape,
-  AnimationStyle? sheetAnimationStyle,
-}) => showModalBottomSheet<T>(
-  context: context,
-  isScrollControlled: isScrollControlled,
-  useSafeArea: useSafeArea,
-  showDragHandle: showDragHandle,
-  constraints: constraints,
-  backgroundColor: backgroundColor,
-  barrierColor: barrierColor,
-  shape: shape,
-  sheetAnimationStyle:
-      sheetAnimationStyle ??
-      (MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null),
-  builder: (_) => _PullToDismiss(child: Builder(builder: builder)),
-);
+}) {
+  final systemReducedMotion = View.of(context)
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+  // E-Ink opens the sheet immediately. A closing transition still completes
+  // the drag from its current position. Respect the separate OS preference.
+  final style = systemReducedMotion
+      ? AnimationStyle.noAnimation
+      : MediaQuery.disableAnimationsOf(context)
+      ? const AnimationStyle(
+          duration: Duration.zero,
+          reverseDuration: Duration(milliseconds: 240),
+        )
+      : null;
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    showDragHandle: showDragHandle,
+    constraints: constraints,
+    backgroundColor: backgroundColor,
+    barrierColor: barrierColor,
+    shape: shape,
+    sheetAnimationStyle: style,
+    builder: (_) => _PullToDismiss(child: Builder(builder: builder)),
+  );
+}
 
 class _PullToDismiss extends StatefulWidget {
   const _PullToDismiss({required this.child});

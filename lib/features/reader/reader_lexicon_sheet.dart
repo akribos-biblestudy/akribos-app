@@ -52,7 +52,6 @@ Future<Json?> showReaderLexiconSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    sheetAnimationStyle: scope.eInk ? AnimationStyle.noAnimation : null,
     constraints: const BoxConstraints(maxWidth: 960),
     builder: (sheetContext) {
       sheetRoute = ModalRoute.of(sheetContext);

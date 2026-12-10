@@ -178,6 +178,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('color E-Ink completes a released swipe with a slide out', (
+    tester,
+  ) async {
+    phoneSize(tester);
+    final api = LexiconApi(readerFixture())..hitCount = 20;
+    await tester.pumpWidget(
+      app(api, const ReaderScreen(path: '/Joh1'), eInk: true, eInkColor: true),
+    );
+    await tester.pumpAndSettle();
+    await openWord(tester);
+    final sheet = find.byType(BottomSheet);
+    final content = find.descendant(
+      of: find.byType(LexiconStudy),
+      matching: find.byType(ListView),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(content));
+    await gesture.moveBy(const Offset(0, 25));
+    await gesture.moveBy(const Offset(0, 95));
+    await tester.pump();
+    final releasedAt = tester.getTopLeft(sheet).dy;
+    await gesture.up();
+    await tester.pump();
+    expect(tester.getTopLeft(sheet).dy, closeTo(releasedAt, 1));
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(tester.getTopLeft(sheet).dy, greaterThan(releasedAt + 5));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'related Strong articles stay in the sheet and clear positional assignment context',
     (tester) async {

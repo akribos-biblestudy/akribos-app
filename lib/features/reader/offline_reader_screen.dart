@@ -179,7 +179,6 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      sheetAnimationStyle: widget.eInk ? AnimationStyle.noAnimation : null,
       builder: (_) =>
           PassagePicker.local(initial: reference, chapters: chapters),
     );
