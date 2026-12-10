@@ -1306,43 +1306,25 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _search(Json tile, Json tab, Json resource) async {
-    final lookup = resource['kind'] == 'lexicon';
+  Future<void> _openLexiconEntry(Json tile, Json tab) async {
     final query = await _ask(
-      lookup ? 'Lexikoneintrag öffnen' : 'In diesem Werk suchen',
-      initial: asString(lookup ? tab['lookup'] : _searches[tab['id']]),
+      'Lexikoneintrag öffnen',
+      initial: asString(tab['lookup']),
     );
     if (query == null) return;
-    if (lookup) {
-      await _mutate('setTabLookup', {
-        'tileId': tile['id'],
-        'tabId': tab['id'],
-        'lookup': query,
-        'clearLookup': query.isEmpty ? 'true' : 'false',
-      });
-    } else {
-      setState(() {
-        if (query.trim().isEmpty) {
-          _searches.remove(tab['id']);
-        } else {
-          _searches[asString(tab['id'])] = query.trim();
-        }
-        _dirty = true;
-        _revision++;
-      });
-      await _flush();
-    }
+    await _mutate('setTabLookup', {
+      'tileId': tile['id'],
+      'tabId': tab['id'],
+      'lookup': query,
+      'clearLookup': query.isEmpty ? 'true' : 'false',
+    });
   }
 
   Future<void> _tabMenu(Json tile, Json tab, String action) async {
     if (action == 'replace') {
       await _chooseResource(tile, replace: tab);
-    } else if (action == 'search') {
-      final resource = asMaps(_data['readerResources']).firstWhere(
-        (resource) => resource['id'] == tab['resourceId'],
-        orElse: () => {},
-      );
-      await _search(tile, tab, resource);
+    } else if (action == 'lookup') {
+      await _openLexiconEntry(tile, tab);
     } else if (action == 'close') {
       await _mutate('closeTab', {
         'tileId': tile['id'],
@@ -1538,14 +1520,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                 value: 'replace',
                                 child: Text('Werk wechseln'),
                               ),
-                              PopupMenuItem(
-                                value: 'search',
-                                child: Text(
-                                  resource['kind'] == 'lexicon'
-                                      ? 'Lexikoneintrag öffnen'
-                                      : 'In diesem Werk suchen',
+                              if (resource['kind'] == 'lexicon')
+                                const PopupMenuItem(
+                                  value: 'lookup',
+                                  child: Text('Lexikoneintrag öffnen'),
                                 ),
-                              ),
                               const PopupMenuItem(
                                 value: 'details',
                                 child: Text('Informationen zum Werk'),
@@ -1915,14 +1894,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                     value: 'close',
                     child: Text('Tab schließen'),
                   ),
-                  PopupMenuItem(
-                    value: 'search',
-                    child: Text(
-                      resource['kind'] == 'lexicon'
-                          ? 'Lexikoneintrag öffnen'
-                          : 'In diesem Werk suchen',
+                  if (resource['kind'] == 'lexicon')
+                    const PopupMenuItem(
+                      value: 'lookup',
+                      child: Text('Lexikoneintrag öffnen'),
                     ),
-                  ),
                   const PopupMenuItem(
                     value: 'details',
                     child: Text('Informationen zum Werk'),
