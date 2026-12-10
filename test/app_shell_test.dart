@@ -12,6 +12,8 @@ import 'package:akribos_app/features/reader/reader_state.dart';
 import 'package:akribos_app/features/reader/reader_local_store.dart';
 import 'package:akribos_app/features/documents/documents_screen.dart';
 import 'package:akribos_app/widgets/floating_navigation.dart';
+import 'package:akribos_app/widgets/fullscreen_app_bar.dart';
+import 'package:akribos_app/features/reader/reading_scroll.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -184,6 +186,57 @@ void main() {
       },
     );
   }
+  testWidgets('fullscreen header uses the space beside the camera cutout', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 36);
+    tester.view.viewPadding = const FakeViewPadding(top: 36);
+    const cutout = Rect.fromLTRB(112, 0, 278, 36);
+    tester.view.displayFeatures = const [
+      ui.DisplayFeature(
+        bounds: cutout,
+        type: ui.DisplayFeatureType.cutout,
+        state: ui.DisplayFeatureState.unknown,
+      ),
+    ];
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetDisplayFeatures);
+    final api = _SeedApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+    await tester.pumpAndSettle();
+
+    final header = find.byType(FullscreenAppBar);
+    final logo = find.bySemanticsLabel('Akribos – Lesen');
+    final account = find.byTooltip('Anmelden');
+    expect(tester.getTopLeft(header).dy, 0);
+    expect(tester.getRect(logo).right, lessThan(cutout.left));
+    expect(tester.getRect(account).left, greaterThan(cutout.right));
+    expect(tester.getRect(logo).left, greaterThanOrEqualTo(16));
+    expect(tester.getRect(account).right, lessThanOrEqualTo(374));
+    expect(tester.getCenter(logo).dy, lessThan(cutout.bottom));
+    expect(tester.getCenter(account).dy, lessThan(cutout.bottom));
+
+    final reading = tester.widget<ReadingScroll>(
+      find.byType(ReadingScroll).first,
+    );
+    reading.onFocusChanged!(true);
+    await tester.pumpAndSettle();
+    expect(logo, findsNothing);
+    expect(account, findsNothing);
+    expect(
+      tester.getTopLeft(find.byType(ReaderScreen).first).dy,
+      greaterThanOrEqualTo(cutout.bottom),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'section switches retain the reader and search without new page loads',
     (tester) async {

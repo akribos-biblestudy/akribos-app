@@ -30,6 +30,7 @@ import 'features/reader/reader_controller.dart';
 import 'features/reader/books.dart';
 import 'theme/akribos_theme.dart';
 import 'widgets/floating_navigation.dart';
+import 'widgets/fullscreen_app_bar.dart';
 import 'features/search/search_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'widgets/common.dart';
@@ -1696,10 +1697,8 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     }
     final user = asMap(widget.api.bootstrap['user']);
     final scheme = Theme.of(context).colorScheme;
-    final header = AppBar(
-      primary: false,
-      toolbarHeight: 52,
-      titleSpacing: 16,
+    final header = FullscreenAppBar(
+      visible: !_focusedReading,
       title: Semantics(
         label: 'Akribos – Lesen',
         button: true,
@@ -1709,7 +1708,7 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
               ? () => _open(_branchPaths[0]!, preserveReader: true)
               : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 9.5),
             child: Image.asset(
               'assets/brand/wordmark.png',
               width: 108,
@@ -1721,31 +1720,28 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
           ),
         ),
       ),
-      leading: _history.isNotEmpty && _activeBranch != 0
+      back: _history.isNotEmpty && _activeBranch != 0
           ? IconButton(
               tooltip: 'Zurück',
               onPressed: _back,
               icon: const Icon(Icons.arrow_back, size: 22),
             )
           : null,
-      actions: [
-        IconButton(
-          tooltip: user.isEmpty ? 'Anmelden' : 'Konto',
-          onPressed: _ready
-              ? () => _open(user.isEmpty ? '/login' : '/account')
-              : null,
-          icon: Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.person_outline_rounded, size: 19),
+      account: IconButton(
+        tooltip: user.isEmpty ? 'Anmelden' : 'Konto',
+        onPressed: _ready
+            ? () => _open(user.isEmpty ? '/login' : '/account')
+            : null,
+        icon: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            shape: BoxShape.circle,
           ),
+          child: const Icon(Icons.person_outline_rounded, size: 19),
         ),
-        const SizedBox(width: 8),
-      ],
+      ),
     );
     return PopScope(
       canPop: _history.isEmpty && !_hasGuard && !_focusedReading,
@@ -1758,26 +1754,37 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
-        body: SafeArea(
-          bottom: _focusedReading,
-          child: Column(
-            children: [
-              ReadingChrome(visible: !_focusedReading, child: header),
-              if (_ready)
-                ReadingChrome(
-                  visible: !_focusedReading,
-                  child: const AppUpdateNotice(),
-                ),
-              Expanded(
-                child: !_ready
-                    ? _startup(context)
-                    : IndexedStack(
-                        index: _activeBranch,
-                        children: List.generate(4, _branchScreen),
+        body: Column(
+          children: [
+            header,
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: SafeArea(
+                  top: false,
+                  bottom: _focusedReading,
+                  child: Column(
+                    children: [
+                      if (_ready)
+                        ReadingChrome(
+                          visible: !_focusedReading,
+                          child: const AppUpdateNotice(),
+                        ),
+                      Expanded(
+                        child: !_ready
+                            ? _startup(context)
+                            : IndexedStack(
+                                index: _activeBranch,
+                                children: List.generate(4, _branchScreen),
+                              ),
                       ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         bottomNavigationBar: ReadingChrome(
           visible: _ready && !_focusedReading,
