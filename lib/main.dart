@@ -1697,8 +1697,60 @@ class _AppShellState extends State<_AppShell> with WidgetsBindingObserver {
     }
     final user = asMap(widget.api.bootstrap['user']);
     final scheme = Theme.of(context).colorScheme;
+    final readingTitle = ValueListenableBuilder(
+      valueListenable: _readerController.readingLocation,
+      builder: (context, location, _) {
+        final reference = location.reference.isEmpty
+            ? ''
+            : referenceLabel(location.reference);
+        final title = location.title.isEmpty ? 'Lesen' : location.title;
+        final label = reference.isEmpty ? title : '$title · $reference';
+        final style = Theme.of(context).textTheme.labelLarge;
+        return Tooltip(
+          message: 'Lesemenüs einblenden',
+          child: Semantics(
+            label: label,
+            button: true,
+            onTap: () => _setFocusedReading(false),
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: () => _setFocusedReading(false),
+              child: LayoutBuilder(
+                builder: (_, constraints) => Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        reference.isEmpty ? title : '$title ·',
+                        style: style,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (reference.isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * .72,
+                        ),
+                        child: Text(
+                          reference,
+                          style: style,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
     final header = FullscreenAppBar(
       visible: !_focusedReading,
+      readingTitle: readingTitle,
       title: Semantics(
         label: 'Akribos – Lesen',
         button: true,

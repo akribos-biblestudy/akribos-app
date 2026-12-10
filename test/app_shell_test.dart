@@ -13,7 +13,6 @@ import 'package:akribos_app/features/reader/reader_local_store.dart';
 import 'package:akribos_app/features/documents/documents_screen.dart';
 import 'package:akribos_app/widgets/floating_navigation.dart';
 import 'package:akribos_app/widgets/fullscreen_app_bar.dart';
-import 'package:akribos_app/features/reader/reading_scroll.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -208,6 +207,22 @@ void main() {
     addTearDown(tester.view.resetViewPadding);
     addTearDown(tester.view.resetDisplayFeatures);
     final api = _SeedApi();
+    final initial = asMap(
+      asMaps(api.reader['columns']).first['initialChapter'],
+    );
+    final chapter = asMap(initial['chapter']);
+    final row = asMaps(chapter['rows']).first;
+    final cell = asMaps(row['cells']).single;
+    chapter['rows'] = [
+      for (var verse = 1; verse <= 36; verse++)
+        {
+          ...row,
+          'verse': verse,
+          'cells': [
+            {...cell, 'verse': verse, 'verseEnd': null, 'heading': null},
+          ],
+        },
+    ];
     addTearDown(api.dispose);
     await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
     await tester.pumpAndSettle();
@@ -223,17 +238,44 @@ void main() {
     expect(tester.getCenter(logo).dy, lessThan(cutout.bottom));
     expect(tester.getCenter(account).dy, lessThan(cutout.bottom));
 
-    final reading = tester.widget<ReadingScroll>(
-      find.byType(ReadingScroll).first,
-    );
-    reading.onFocusChanged!(true);
+    final viewport = find.byType(CustomScrollView).hitTestable().first;
+    final normalTop = tester.getTopLeft(viewport).dy;
+    expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsOneWidget);
+    await tester.drag(viewport, const Offset(0, -180));
     await tester.pumpAndSettle();
     expect(logo, findsNothing);
     expect(account, findsNothing);
-    expect(
-      tester.getTopLeft(find.byType(ReaderScreen).first).dy,
-      greaterThanOrEqualTo(cutout.bottom),
+    expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsNothing);
+    final location = find.byTooltip('Lesemenüs einblenden');
+    final locationRef = find.descendant(
+      of: location,
+      matching: find.textContaining(RegExp(r'^Joh3,[0-9]+')),
     );
+    expect(locationRef, findsOneWidget);
+    expect(
+      find.descendant(of: location, matching: find.text('Testübersetzung ·')),
+      findsOneWidget,
+    );
+    final initialLocation = tester.widget<Text>(locationRef).data;
+    final readingTop = tester.getTopLeft(viewport).dy;
+    expect(readingTop, greaterThanOrEqualTo(cutout.bottom));
+    expect(normalTop - readingTop, greaterThan(40));
+    expect(tester.getRect(location).right, lessThan(cutout.left));
+    expect(tester.getCenter(location).dy, lessThan(cutout.bottom));
+
+    await tester.dragFrom(
+      tester.getBottomLeft(viewport) + const Offset(140, -60),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(locationRef).data, isNot(initialLocation));
+
+    await tester.tap(location);
+    await tester.pumpAndSettle();
+    expect(logo, findsOneWidget);
+    expect(account, findsOneWidget);
+    expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

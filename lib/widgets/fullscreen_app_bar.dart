@@ -11,12 +11,13 @@ class FullscreenAppBar extends StatelessWidget {
     required this.visible,
     required this.title,
     required this.account,
+    this.readingTitle,
     this.back,
   });
 
   final bool visible;
   final Widget title, account;
-  final Widget? back;
+  final Widget? back, readingTitle;
 
   static const _toolbarHeight = 52.0;
   static const _target = 48.0;
@@ -43,6 +44,7 @@ class FullscreenAppBar extends StatelessWidget {
       var right = system.right + _cornerInset;
       var leftLaneEnd = center;
       var rightLaneStart = center;
+      var hasCentralOpening = false;
       for (final feature in cutouts) {
         final cutout = feature.bounds;
         top = math.max(top, cutout.bottom);
@@ -51,6 +53,7 @@ class FullscreenAppBar extends StatelessWidget {
         } else if (cutout.left >= center) {
           right = math.max(right, width - cutout.left + _cameraGap);
         } else {
+          hasCentralOpening = true;
           leftLaneEnd = math.min(leftLaneEnd, cutout.left - _cameraGap);
           rightLaneStart = math.max(rightLaneStart, cutout.right + _cameraGap);
         }
@@ -58,11 +61,15 @@ class FullscreenAppBar extends StatelessWidget {
       if (cutouts.isEmpty && top > 0) {
         // Some platforms report only a safe area. Leave a central opening
         // wide enough for a notch while using the strips to either side.
+        hasCentralOpening = true;
         final opening = math.min(width * .55, 220.0);
         leftLaneEnd = center - opening / 2;
         rightLaneStart = center + opening / 2;
       }
 
+      final readingLeft = left;
+      final readingEnd = hasCentralOpening ? leftLaneEnd : width - right;
+      final roomForReading = readingEnd - readingLeft >= _target;
       final leftTargets = back == null ? _target : 2 * _target;
       final hasRoomBesideCamera =
           leftLaneEnd - left >= leftTargets &&
@@ -74,42 +81,69 @@ class FullscreenAppBar extends StatelessWidget {
       }
 
       final theme = Theme.of(context);
-      return ConstrainedBox(
-        constraints: BoxConstraints(minHeight: top),
-        child: ReadingChrome(
-          visible: visible,
-          child: Material(
-            color:
-                theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface,
-            shape: theme.appBarTheme.shape,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                left,
-                (hasRoomBesideCamera ? 0 : top) + _toolbarHeight - _target,
-                right,
-                0,
-              ),
-              child: SizedBox(
-                height: _target,
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: math.max(0, leftLaneEnd - left),
-                      child: Row(
-                        children: [
-                          if (back != null)
-                            SizedBox(width: _target, child: back),
-                          Flexible(child: title),
-                        ],
-                      ),
+      final bar = ReadingChrome(
+        visible: visible,
+        child: Material(
+          color: theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface,
+          shape: theme.appBarTheme.shape,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              left,
+              (hasRoomBesideCamera ? 0 : top) + _toolbarHeight - _target,
+              right,
+              0,
+            ),
+            child: SizedBox(
+              height: _target,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: math.max(0, leftLaneEnd - left),
+                    child: Row(
+                      children: [
+                        if (back != null) SizedBox(width: _target, child: back),
+                        Flexible(child: title),
+                      ],
                     ),
-                    const Spacer(),
-                    SizedBox(width: _target, child: account),
-                  ],
-                ),
+                  ),
+                  const Spacer(),
+                  SizedBox(width: _target, child: account),
+                ],
               ),
             ),
           ),
+        ),
+      );
+      return ConstrainedBox(
+        constraints: BoxConstraints(minHeight: top),
+        child: Stack(
+          alignment: Alignment.topLeft,
+          children: [
+            bar,
+            if (readingTitle != null)
+              ReadingChrome(
+                visible: !visible,
+                alignment: Alignment.bottomLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: roomForReading
+                        ? readingLeft
+                        : system.left + _cornerInset,
+                    top: roomForReading ? 0 : top,
+                  ),
+                  child: SizedBox(
+                    width: roomForReading
+                        ? readingEnd - readingLeft
+                        : math.max(
+                            0,
+                            width - system.horizontal - 2 * _cornerInset,
+                          ),
+                    height: roomForReading ? math.max(top, 40) : 40,
+                    child: readingTitle,
+                  ),
+                ),
+              ),
+          ],
         ),
       );
     },

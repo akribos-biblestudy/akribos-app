@@ -51,9 +51,31 @@ class ReaderController extends ChangeNotifier {
   ReaderSearchResource? _activeResource;
   bool _disposed = false;
   Json _reference = {};
+  final _readingLocation = ValueNotifier<({String title, Json reference})>((
+    title: '',
+    reference: const {},
+  ));
   Json get reference => Map.unmodifiable(_reference);
+  ValueListenable<({String title, Json reference})> get readingLocation =>
+      _readingLocation;
+
   void updateReference(Json value) {
+    if (mapEquals(_reference, value)) return;
     _reference = Map.of(value);
+    _publishReadingLocation();
+  }
+
+  void _publishReadingLocation() {
+    // The Reader also updates the title during build. Publish to the shell
+    // after that frame's synchronous build work, without rebuilding navigation.
+    scheduleMicrotask(() {
+      if (_disposed) return;
+      final current = _readingLocation.value;
+      if (current.title != _activeTitle ||
+          !mapEquals(current.reference, _reference)) {
+        _readingLocation.value = (title: _activeTitle, reference: reference);
+      }
+    });
   }
 
   int get tabCount => _tabCount;
@@ -94,7 +116,7 @@ class ReaderController extends ChangeNotifier {
     bool versePerLine = false,
     ReaderCompanion companion = const ReaderCompanion(),
   }) {
-    _reference = Map.of(reference);
+    updateReference(reference);
     if (_tabCount == tabCount &&
         _activeTitle == activeTitle &&
         _activeResource == activeResource &&
@@ -106,7 +128,10 @@ class ReaderController extends ChangeNotifier {
     _companion = companion;
     _activeResource = activeResource;
     _tabCount = tabCount;
-    _activeTitle = activeTitle;
+    if (_activeTitle != activeTitle) {
+      _activeTitle = activeTitle;
+      _publishReadingLocation();
+    }
     scheduleMicrotask(() {
       if (!_disposed) notifyListeners();
     });
@@ -115,6 +140,7 @@ class ReaderController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _readingLocation.dispose();
     super.dispose();
   }
 }

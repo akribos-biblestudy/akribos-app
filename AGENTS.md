@@ -314,9 +314,11 @@ Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
 
 Die App blendet ihre Systemleisten ab dem Start aus. Die Kopfleiste nutzt den
 oberen Bildschirmrand, lässt Kameraaussparungen frei und hält seitlichen Abstand
-für abgerundete Ecken. Auch bei ausgeblendeter Kopfleiste bleibt der Lesebereich
-unter dem oberen sicheren Rand. Die Lesemenüs reagieren
-auf vertikale Nutzergesten im Bibeltext und auf einen Tipp auf die Stellenleiste.
+für abgerundete Ecken. Im Online-Lesefokus ersetzt die live nachgeführte Werk- und
+Stellenangabe das Logo und die bisherige Werkzeile samt Werkmenü fällt weg. Die
+Kopfleiste reserviert weiterhin den kamerafreien Bereich oberhalb des Lesetextes.
+Ein Tipp auf die Stellenangabe blendet die Lesemenüs wieder ein. Die Positionsmeldung
+an die Kopfleiste bleibt von Speicherablauf und übriger Navigation getrennt.
 Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.
 Der Scrollcontroller des Readers bleibt eingebunden. Die Animation gilt auch für
 E-Ink und berücksichtigt die Systemeinstellung für reduzierte Bewegung.

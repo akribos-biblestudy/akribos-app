@@ -140,9 +140,10 @@ am Vers. Die Geräteauswahl bleibt lokal.
 
 Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
 Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
-die obere Menüleiste nach oben und die untere nach unten. Beide verblassen dabei auch im E-Ink-Modus. Die
-Stellenleiste bleibt sichtbar und öffnet die ausgeblendeten Menüs per Tipp. Bei
-reduzierter Bewegung in den Systemeinstellungen wechseln die Leisten sofort.
+die obere Menüleiste nach oben und die untere nach unten. Beide verblassen auch
+im E-Ink-Modus. Im Online-Reader rücken Werk und aktuelle Stelle nach oben links
+an den Platz des Logos. Ein Tipp darauf blendet die Menüs ein. Bei reduzierter
+Bewegung in den Systemeinstellungen wechseln die Leisten sofort.
 
 
 Beim Scrollen lädt der Online-Reader die angrenzenden Kapitel in beide Richtungen
