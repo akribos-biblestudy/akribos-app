@@ -238,7 +238,6 @@ class _Library extends StatelessWidget {
     Json document, {
     bool deleted = false,
   }) {
-    final columns = asMaps(asMap(data['board'])['columns']);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -268,45 +267,7 @@ class _Library extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                  PopupMenuButton<String>(
-                    tooltip: 'Dokumentaktionen',
-                    onSelected: (action) async {
-                      if (action.startsWith('move:')) {
-                        await runAction(context, '/sermons', 'move', {
-                          'id': document['id'],
-                          'revision': document['revision'],
-                          'status': action.substring(5),
-                        }, reload: reload);
-                      } else {
-                        if (action == 'softDelete' &&
-                            !await _confirm(
-                              context,
-                              'In den Papierkorb verschieben?',
-                            )) {
-                          return;
-                        }
-                        if (!context.mounted) return;
-                        await runAction(context, '/notes', action, {
-                          'id': document['id'],
-                          'revision': document['revision'],
-                        }, reload: reload);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      if (sermons)
-                        for (final column in columns)
-                          PopupMenuItem(
-                            value: 'move:${column['id']}',
-                            child: Text('Verschieben: ${column['name']}'),
-                          ),
-                      PopupMenuItem(
-                        value: deleted ? 'restore' : 'softDelete',
-                        child: Text(
-                          deleted ? 'Wiederherstellen' : 'In den Papierkorb',
-                        ),
-                      ),
-                    ],
-                  ),
+                  _documentActions(context, document, deleted: deleted),
                 ],
               ),
               if (asString(document['plainText']).isNotEmpty) ...[
@@ -336,12 +297,282 @@ class _Library extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _documentActions(
+    BuildContext context,
+    Json document, {
+    required bool deleted,
+  }) {
+    final columns = asMaps(asMap(data['board'])['columns']);
+    return PopupMenuButton<String>(
+      tooltip: 'Dokumentaktionen',
+      onSelected: (action) async {
+        if (action.startsWith('move:')) {
+          await runAction(context, '/sermons', 'move', {
+            'id': document['id'],
+            'revision': document['revision'],
+            'status': action.substring(5),
+          }, reload: reload);
+        } else {
+          if (action == 'softDelete' &&
+              !await _confirm(context, 'In den Papierkorb verschieben?')) {
+            return;
+          }
+          if (!context.mounted) return;
+          await runAction(context, '/notes', action, {
+            'id': document['id'],
+            'revision': document['revision'],
+          }, reload: reload);
+        }
+      },
+      itemBuilder: (_) => [
+        if (sermons)
+          for (final column in columns)
+            PopupMenuItem(
+              value: 'move:${column['id']}',
+              child: Text('Verschieben: ${column['name']}'),
+            ),
+        PopupMenuItem(
+          value: deleted ? 'restore' : 'softDelete',
+          child: Text(deleted ? 'Wiederherstellen' : 'In den Papierkorb'),
+        ),
+      ],
+    );
+  }
+
+  String _passageCaption(String passage) {
+    for (final book in bibleBooks) {
+      final match = RegExp('^${RegExp.escape(book.abbreviation)}(?=[0-9])')
+          .firstMatch(passage);
+      if (match != null) {
+        return '${book.id == 19 ? 'Psalm' : book.name} ${passage.substring(match.end)}';
+      }
+    }
+    return passage;
+  }
+
+  Widget _noteRow(
+    BuildContext context,
+    Json document, {
+    required bool deleted,
+  }) {
+    final theme = Theme.of(context);
+    final excerpt = asString(document['plainText']).trim();
+    final date = shortDate(document['updatedAt']);
+    return ListTile(
+      contentPadding: const EdgeInsets.only(left: 2),
+      minVerticalPadding: 8,
+      onTap: deleted
+          ? null
+          : () => AppScope.of(context).open(
+              '/notes/${document['id']}?returnTo=${Uri.encodeComponent(path)}',
+            ),
+      title: Text(
+        asString(document['title']),
+        style: theme.textTheme.titleSmall,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: excerpt.isEmpty && date.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (excerpt.isNotEmpty)
+                  Text(excerpt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (date.isNotEmpty)
+                  Text(date, style: theme.textTheme.labelSmall),
+              ],
+            ),
+      trailing: _documentActions(context, document, deleted: deleted),
+    );
+  }
+
+  Widget _notes(BuildContext context) {
     final scope = AppScope.of(context);
-    final documents = asMaps(data[sermons ? 'sermons' : 'documents']);
+    final theme = Theme.of(context);
+    final documents = asMaps(data['documents']);
     final deleted = asMap(data['filters'])['deleted'] == true;
     final pagination = asMap(data['pagination']);
+    final params = Uri.parse(path).queryParameters;
+    final passage = params['passage'] ?? '';
+    final setChapter = scope.setNotesChapterEnabled;
+    final chapterActive =
+        setChapter != null &&
+        scope.notesChapterEnabled &&
+        scope.notesChapter.isNotEmpty &&
+        passage == scope.notesChapter;
+    final otherFilters = params.entries.any(
+      (entry) =>
+          const {
+            'q',
+            'tag',
+            'passage',
+            'book',
+            'resource',
+            'year',
+          }.contains(entry.key) &&
+          entry.value.isNotEmpty &&
+          !(entry.key == 'passage' && chapterActive),
+    );
+    final hasFilters = chapterActive || otherFilters;
+    final canPage = asInt(pagination['pageCount']) > 1;
+    final resetPath = deleted ? '/notes?kind=note&deleted=1' : notesLibraryPath;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    deleted ? 'Papierkorb' : 'Meine Notizen',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+              ),
+              if (!deleted)
+                IconButton(
+                  tooltip: 'Neue Notiz',
+                  onPressed: () => _create(context),
+                  icon: const Icon(Icons.add),
+                ),
+              IconButton(
+                tooltip: 'Filtern',
+                onPressed: () => _filter(context),
+                color: hasFilters ? theme.colorScheme.primary : null,
+                icon: const Icon(Icons.tune),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Weitere Optionen',
+                onSelected: (value) {
+                  if (value == 'chapter') {
+                    setChapter?.call(!chapterActive);
+                  } else {
+                    scope.open(value);
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (setChapter != null)
+                    CheckedPopupMenuItem(
+                      value: 'chapter',
+                      enabled: scope.notesChapter.isNotEmpty,
+                      checked: chapterActive,
+                      child: const Text('Aktuelles Kapitel'),
+                    ),
+                  if (otherFilters)
+                    PopupMenuItem(
+                      value: resetPath,
+                      child: const Text('Filter zurücksetzen'),
+                    ),
+                  PopupMenuItem(
+                    value: deleted
+                        ? notesLibraryPath
+                        : '/notes?kind=note&deleted=1',
+                    child: Text(deleted ? 'Zur Bibliothek' : 'Papierkorb'),
+                  ),
+                  const PopupMenuItem(
+                    value: '/sermons',
+                    child: Text('Ausarbeitungen'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (hasFilters)
+            Wrap(
+              spacing: 6,
+              children: [
+                if (chapterActive)
+                  InputChip(
+                    key: const ValueKey('notes-current-chapter'),
+                    label: Text(_passageCaption(passage)),
+                    tooltip: 'Aktuelles Kapitel',
+                    deleteButtonTooltipMessage: 'Kapitelbeschränkung aufheben',
+                    onDeleted: () => setChapter(false),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                if (otherFilters)
+                  ActionChip(
+                    label: Text(
+                      chapterActive || passage.isEmpty
+                          ? 'Filter aktiv'
+                          : _passageCaption(passage),
+                    ),
+                    onPressed: () => _filter(context),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+          if (data['filterError'] != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                'Ein Filter war ungültig. Bitte prüfe die Filterauswahl.',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          const Divider(height: 1),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: reload,
+              child: ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(top: 4, bottom: 12),
+                itemCount: documents.isEmpty
+                    ? 1
+                    : documents.length + (canPage ? 1 : 0),
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  if (documents.isEmpty) {
+                    final title = passage.isNotEmpty && !deleted
+                        ? 'Keine Notizen zu ${_passageCaption(passage)}'
+                        : hasFilters
+                        ? 'Keine passenden Notizen'
+                        : deleted
+                        ? 'Der Papierkorb ist leer'
+                        : 'Noch keine Notizen';
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 18,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: theme.textTheme.titleSmall),
+                          if (chapterActive && !otherFilters && !deleted)
+                            TextButton(
+                              onPressed: () => setChapter(false),
+                              child: const Text('Alle Notizen anzeigen'),
+                            )
+                          else if (otherFilters)
+                            TextButton(
+                              onPressed: () => scope.open(resetPath),
+                              child: const Text('Filter zurücksetzen'),
+                            ),
+                        ],
+                      ),
+                    );
+                  }
+                  return index == documents.length
+                      ? _pagination(context, pagination)
+                      : _noteRow(context, documents[index], deleted: deleted);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!sermons) return _notes(context);
+    final documents = asMaps(data['sermons']);
     final columns = asMaps(asMap(data['board'])['columns']);
     return RefreshIndicator(
       onRefresh: reload,
@@ -349,62 +580,24 @@ class _Library extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 20),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('Notizen'),
-                  avatar: const Icon(Icons.description_outlined, size: 18),
-                  selected: !sermons,
-                  onSelected: (selected) {
-                    if (selected) AppScope.of(context).open(notesLibraryPath);
-                  },
-                ),
-                ChoiceChip(
-                  label: const Text('Ausarbeitungen'),
-                  avatar: const Icon(Icons.edit_note_rounded, size: 18),
-                  selected: sermons,
-                  onSelected: (selected) {
-                    if (selected) AppScope.of(context).open('/sermons');
-                  },
-                ),
-              ],
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => AppScope.of(context).open(notesLibraryPath),
+                icon: const Icon(Icons.description_outlined),
+                label: const Text('Meine Notizen'),
+              ),
             ),
           ),
-          if (!sermons && scope.setNotesChapterEnabled != null)
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Aktuelles Kapitel'),
-              subtitle: Text(
-                scope.notesChapter.isEmpty
-                    ? 'Zuerst eine Bibelstelle im Reader öffnen.'
-                    : scope.notesChapter,
-              ),
-              value:
-                  scope.notesChapterEnabled &&
-                  scope.notesChapter.isNotEmpty &&
-                  Uri.parse(path).queryParameters['passage'] ==
-                      scope.notesChapter,
-              onChanged: scope.notesChapter.isEmpty
-                  ? null
-                  : scope.setNotesChapterEnabled,
-            ),
           FeatureHeading(
-            sermons
-                ? 'Vorbereitung'
-                : deleted
-                ? 'Papierkorb'
-                : 'Meine Notizen',
-            subtitle: sermons
-                ? 'Gedanken sammeln. Gemeinsam weiterdenken.'
-                : 'Deine Gedanken zum Bibeltext.',
+            'Vorbereitung',
+            subtitle: 'Gedanken sammeln. Gemeinsam weiterdenken.',
             actions: [
               FilledButton.icon(
                 onPressed: () => _create(context),
                 icon: const Icon(Icons.add),
-                label: Text(sermons ? 'Ausarbeitung' : 'Notiz'),
+                label: const Text('Ausarbeitung'),
               ),
               IconButton(
                 onPressed: () => _filter(context),
@@ -414,24 +607,20 @@ class _Library extends StatelessWidget {
               PopupMenuButton<String>(
                 tooltip: 'Weitere Optionen',
                 onSelected: (value) => AppScope.of(context).open(value),
-                itemBuilder: (_) => [
+                itemBuilder: (_) => const [
                   PopupMenuItem(
-                    value: deleted
-                        ? notesLibraryPath
-                        : '/notes?kind=note&deleted=1',
-                    child: Text(deleted ? 'Zur Bibliothek' : 'Papierkorb'),
+                    value: '/notes?kind=note&deleted=1',
+                    child: Text('Papierkorb'),
                   ),
                 ],
               ),
             ],
           ),
-          if (Uri.parse(path).queryParameters.keys.any((key) => key != 'kind'))
+          if (Uri.parse(path).queryParameters.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: () =>
-                    AppScope.of(context)
-                        .open(sermons ? '/sermons' : notesLibraryPath),
+                onPressed: () => AppScope.of(context).open('/sermons'),
                 icon: const Icon(Icons.filter_alt_off_outlined),
                 label: const Text('Filter zurücksetzen'),
               ),
@@ -440,78 +629,67 @@ class _Library extends StatelessWidget {
             const Text(
               'Ein Filter war ungültig. Bitte prüfe die Filterauswahl.',
             ),
-          if (sermons)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                Widget boardColumn(Json column) => SizedBox(
-                  width: constraints.maxWidth >= 720
-                      ? 300
-                      : constraints.maxWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        asString(column['name']),
-                        style: Theme.of(context).textTheme.titleLarge,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              Widget boardColumn(Json column) => SizedBox(
+                width: constraints.maxWidth >= 720 ? 300 : constraints.maxWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      asString(column['name']),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    for (final document in documents.where(
+                      (item) => item['sermonStatus'] == column['id'],
+                    ))
+                      _documentCard(context, document),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              );
+              return constraints.maxWidth >= 720
+                  ? SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final column in columns)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 16),
+                              child: boardColumn(column),
+                            ),
+                        ],
                       ),
-                      for (final document in documents.where(
-                        (item) => item['sermonStatus'] == column['id'],
-                      ))
-                        _documentCard(context, document),
-                      const SizedBox(height: 16),
-                    ],
-                  ),
-                );
-                return constraints.maxWidth >= 720
-                    ? SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (final column in columns)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 16),
-                                child: boardColumn(column),
-                              ),
-                          ],
-                        ),
-                      )
-                    : Column(children: columns.map(boardColumn).toList());
-              },
-            )
-          else ...[
-            if (documents.isEmpty)
-              const EmptyFeature('Hier sind noch keine Dokumente.'),
-            for (final document in documents)
-              _documentCard(context, document, deleted: deleted),
-            if (asInt(pagination['pageCount']) > 1)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: 'Vorherige Seite',
-                    onPressed: asInt(pagination['page']) > 1
-                        ? () => _page(context, asInt(pagination['page']) - 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Text('${pagination['page']} / ${pagination['pageCount']}'),
-                  IconButton(
-                    tooltip: 'Nächste Seite',
-                    onPressed:
-                        asInt(pagination['page']) <
-                            asInt(pagination['pageCount'])
-                        ? () => _page(context, asInt(pagination['page']) + 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                ],
-              ),
-          ],
+                    )
+                  : Column(children: columns.map(boardColumn).toList());
+            },
+          ),
         ],
       ),
     );
   }
+
+  Widget _pagination(BuildContext context, Json pagination) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      IconButton(
+        tooltip: 'Vorherige Seite',
+        onPressed: asInt(pagination['page']) > 1
+            ? () => _page(context, asInt(pagination['page']) - 1)
+            : null,
+        icon: const Icon(Icons.chevron_left),
+      ),
+      Text('${pagination['page']} / ${pagination['pageCount']}'),
+      IconButton(
+        tooltip: 'Nächste Seite',
+        onPressed: asInt(pagination['page']) < asInt(pagination['pageCount'])
+            ? () => _page(context, asInt(pagination['page']) + 1)
+            : null,
+        icon: const Icon(Icons.chevron_right),
+      ),
+    ],
+  );
 
   void _page(BuildContext context, int page) {
     final uri = Uri.parse(path);

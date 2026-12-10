@@ -191,8 +191,9 @@ only hosts its published menu. The separate verse menu retains source-bound
 actions. Preserve ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
 The floating Notes destination opens /notes?kind=note after flushing guards, with passage set
-to the visible Reader chapter by default. The library's Aktuelles Kapitel switch can disable
-this; persist that preference per origin/account. Use the existing server passage filter across
+to the visible Reader chapter by default. Remove the compact chapter chip to disable this,
+or change Aktuelles Kapitel in Weitere Optionen. Persist that preference per origin/account.
+Keep filters and secondary navigation in the compact notes header. Use the existing server passage filter across
 translations, never only filter a loaded page. Explicit manual passage filters remain possible.
 The tab overview has no separate Notes button. Offer
 Notes/Preparations switching in that library; no duplicate Preparations destination in More. Import, template management and preparation

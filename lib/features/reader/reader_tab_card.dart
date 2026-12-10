@@ -257,7 +257,7 @@ class _ReaderTabCardState extends State<ReaderTabCard> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 11),
+                              const SizedBox(height: 5),
                               SizedBox(
                                 height: 1,
                                 child: ColoredBox(
@@ -266,6 +266,7 @@ class _ReaderTabCardState extends State<ReaderTabCard> {
                                       : tokens.line,
                                 ),
                               ),
+                              const SizedBox(height: 6),
                               SizedBox(
                                 height: ReaderTabCard._footerHeight(scaler),
                                 child: footer,

@@ -1862,7 +1862,14 @@ class _AppShellState extends State<_AppShell>
           ),
         ),
       ),
-      back: _history.isNotEmpty && _activeBranch != 0
+      back:
+          _history.isNotEmpty &&
+              _activeBranch != 0 &&
+              !const {
+                '/search',
+                '/notes',
+                '/menu',
+              }.contains(Uri.parse(_path).path)
           ? IconButton(
               tooltip: 'Zurück',
               onPressed: _back,

@@ -1682,18 +1682,6 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                           },
                           icon: const Icon(Icons.text_increase),
                         ),
-                        IconButton(
-                          tooltip: 'Ansicht teilen',
-                          onPressed: () => SharePlus.instance.share(
-                            ShareParams(
-                              text: _scope!.api.origin
-                                  .resolve(readerPath(_workspace, _state))
-                                  .toString(),
-                              sharePositionOrigin: _shareOrigin,
-                            ),
-                          ),
-                          icon: const Icon(Icons.ios_share),
-                        ),
                       ],
                     ),
                   ),

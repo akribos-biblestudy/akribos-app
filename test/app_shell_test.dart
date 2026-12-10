@@ -457,9 +457,17 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> openPreparations() async {
+        await tester.tap(find.byTooltip('Weitere Optionen'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ausarbeitungen'));
+        await tester.pumpAndSettle();
+      }
+
       await select('Notizen');
-      await tester.tap(find.text('Ausarbeitungen'));
-      await tester.pumpAndSettle();
+      expect(find.byTooltip('Zurück'), findsNothing);
+      expect(find.text('Ausarbeitungen'), findsNothing);
+      await openPreparations();
       expect(find.text('Meine Ausarbeitung'), findsOneWidget);
       await select('Notizen');
       expect(Uri.parse(api.pageCalls.last).queryParameters, {
@@ -469,13 +477,7 @@ void main() {
       expect(find.text('Meine Notizen'), findsOneWidget);
       expect(find.text('Persönliche Notiz'), findsOneWidget);
       expect(find.text('Meine Ausarbeitung'), findsNothing);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(DocumentsScreen),
-          matching: find.text('Ausarbeitungen'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openPreparations();
       expect(find.text('Meine Ausarbeitung'), findsOneWidget);
       final scope = AppScope.of(tester.element(find.byType(DocumentsScreen)));
       final owner = Object();
@@ -521,32 +523,28 @@ void main() {
 
       await select('Notizen');
       expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isTrue,
+        find.byKey(const ValueKey('notes-current-chapter')),
+        findsOneWidget,
       );
       expect(find.text('Persönliche Notiz'), findsOneWidget);
       expect(find.text('Notiz zum letzten Vers'), findsOneWidget);
       expect(find.text('Notiz zu 1. Mose'), findsNothing);
-      await tester.tap(find.text('Aktuelles Kapitel'));
+      await tester.tap(find.byTooltip('Kapitelbeschränkung aufheben'));
       await tester.pumpAndSettle();
       expect(Uri.parse(api.pageCalls.last).queryParameters, {'kind': 'note'});
       expect(find.text('Notiz zu 1. Mose'), findsOneWidget);
       await select('Lesen');
       await select('Notizen');
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('notes-current-chapter')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
       await tester.pumpAndSettle();
       await select('Notizen');
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('notes-current-chapter')), findsNothing);
       expect(Uri.parse(api.pageCalls.last).queryParameters, {'kind': 'note'});
-      await tester.tap(find.text('Aktuelles Kapitel'));
+      await tester.tap(find.byTooltip('Weitere Optionen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckedPopupMenuItem<String>));
       await tester.pumpAndSettle();
       expect(
         Uri.parse(api.pageCalls.last).queryParameters['passage'],
@@ -573,10 +571,7 @@ void main() {
         'passage': 'Joh3,36',
         'resource': 'SEEDDE',
       });
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('notes-current-chapter')), findsNothing);
       expect(find.text('Notiz zum letzten Vers'), findsOneWidget);
       expect(find.text('Persönliche Notiz'), findsNothing);
       final workspace = asMap(api.reader['workspace']);
