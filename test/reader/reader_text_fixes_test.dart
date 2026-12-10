@@ -181,7 +181,7 @@ void main() {
 
   for (final colorEInk in [false, true]) {
     testWidgets(
-      'one full-width stroke thickens on selection (E-Ink $colorEInk)',
+      'one full-width dashed stroke shows the selection (E-Ink $colorEInk)',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -265,22 +265,31 @@ void main() {
         final resting = await paintMark(false);
         final active = await paintMark(true);
         expect(active.line.left, lessThan(resting.line.left - 10));
-        expect(active.columns[active.line.left.ceil() + 4], isNotEmpty);
+        expect(
+          active.columns
+              .skip(active.line.left.ceil())
+              .take(6)
+              .any((column) => column.isNotEmpty),
+          isTrue,
+        );
         expect(active.line.right, closeTo(resting.line.right, 1));
         final start = (resting.line.left + resting.line.width * .3).ceil();
         final end = (resting.line.right - resting.line.width * .3).floor();
-        var restingPixels = 0;
-        var activePixels = 0;
+        var markedColumns = 0;
+        var gaps = 0;
         for (var x = start; x < end; x++) {
           final before = resting.columns[x];
           final after = active.columns[x];
           expect(before.first, greaterThan(resting.line.center.dy));
-          expect(after, isNotEmpty);
-          expect(after.length, after.last - after.first + 1);
-          restingPixels += before.length;
-          activePixels += after.length;
+          if (after.isEmpty) {
+            gaps++;
+          } else {
+            expect(after.length, after.last - after.first + 1);
+            markedColumns++;
+          }
         }
-        expect(activePixels, greaterThan(restingPixels * 1.3));
+        expect(markedColumns, greaterThan(10));
+        expect(gaps, greaterThan(10));
         final pending = await paintMark(true, marked: false);
         final sample = pending.columns.sublist(start, end);
         expect(

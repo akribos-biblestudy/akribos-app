@@ -175,14 +175,15 @@ with no trailing labels. E-Ink underlines and the temporary selection use gently
 curved paint paths tied to the shaped glyph bounds. Their variation is stable per
 verse and wrapped line. Normal reading and both E-Ink variants use underlines for
 saved marks. The colored modes adjust lightness for contrast, preserve hue and keep
-neutral swatches, including catalogue grey, achromatic. The selected
-verse thickens its existing underline and extends it from the verse number to the end.
-An unmarked verse gets a neutral dashed selection underline until a color is applied.
+neutral swatches, including catalogue grey, achromatic. Selected verses use short
+dashes from the verse number to the end. A saved mark keeps its color while selected,
+and an unmarked verse uses neutral dashes.
 Existing word-range colors are painted on their segment of the same stroke.
 A selection opens the color
 palette centered above or below the most recently selected verse in its pane. A
 single horizontal strip keeps the configured color order. The selected style's name
-appears beside the strip. Tapping the active whole-verse style clears it. The palette applies whole-verse styles to the selected
+appears immediately after its swatch and scrolls with the colors. Tapping the active
+whole-verse style clears it. The palette applies whole-verse styles to the selected
 verses and stays open after a successful change. It tracks the verse within the
 viewport without affecting paragraph layout or word indices. The right-hand selection
 toolbar retains collections, notes, sharing and clearing the selection. The separate
@@ -316,8 +317,9 @@ Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
 Die App blendet ihre Systemleisten ab dem Start aus. Die Kopfleiste nutzt den
 oberen Bildschirmrand, lässt Kameraaussparungen frei und hält seitlichen Abstand
 für abgerundete Ecken. Im Online-Lesefokus ersetzt die live nachgeführte Werk- und
-Stellenangabe das Logo und die bisherige Werkzeile samt Werkmenü fällt weg. Die
-Kopfleiste reserviert weiterhin den kamerafreien Bereich oberhalb des Lesetextes.
+Stellenangabe das Logo. Die bisherige Werkzeile samt Werkmenü fällt weg. Die
+Stellenangabe bewegt sich zwischen der gemessenen Reader-Zeile und einem freien
+Platz neben der Kamera. Die Kopfleiste behält dabei ihre Höhe.
 Ein Tipp auf die Stellenangabe blendet die Lesemenüs wieder ein. Die Positionsmeldung
 an die Kopfleiste bleibt von Speicherablauf und übriger Navigation getrennt.
 Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.

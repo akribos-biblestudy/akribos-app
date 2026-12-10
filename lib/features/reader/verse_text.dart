@@ -1041,26 +1041,21 @@ class VerseMarkerPainter extends CustomPainter {
         final path = _underlinePath(
           rect,
           seed: selection.strokeSeed ^ (line * 0x45d9f3b),
-          thickness: pending ? 1.8 : thickness + 1.35,
+          thickness: colorEInk ? 2.4 : 1.8,
         );
-        if (pending) {
-          final dashes = Path();
-          for (var x = rect.left; x < rect.right; x += 10) {
-            dashes.addRect(
-              Rect.fromLTRB(
-                x,
-                rect.top,
-                math.min(x + 6, rect.right),
-                rect.bottom + 3,
-              ),
-            );
-          }
-          canvas.save();
-          canvas.clipPath(dashes, doAntiAlias: false);
-          canvas.drawPath(path, paint);
-          canvas.restore();
-          continue;
+        final dashes = Path();
+        for (var x = rect.left; x < rect.right; x += 7.5) {
+          dashes.addRect(
+            Rect.fromLTRB(
+              x,
+              rect.top,
+              math.min(x + 4, rect.right),
+              rect.bottom + 3,
+            ),
+          );
         }
+        canvas.save();
+        canvas.clipPath(dashes, doAntiAlias: false);
         canvas.drawPath(path, paint);
         // Existing word-range colors occupy their segment of the same stroke.
         for (final (bounds, color) in partials) {
@@ -1073,6 +1068,7 @@ class VerseMarkerPainter extends CustomPainter {
           canvas.drawPath(path, color);
           canvas.restore();
         }
+        canvas.restore();
       }
     }
   }

@@ -350,6 +350,15 @@ void main() {
     );
     expect(tester.getSize(palette).height, lessThan(60));
     expect(tester.getSize(palette).width, greaterThan(290));
+    final initialCaption = find.text('Verheißung');
+    expect(
+      tester.getCenter(first).dx,
+      lessThan(tester.getCenter(initialCaption).dx),
+    );
+    expect(
+      tester.getCenter(initialCaption).dx,
+      lessThan(tester.getCenter(find.byTooltip('Farbe 2')).dx),
+    );
     expect(last.hitTestable(), findsNothing);
     await tester.drag(strip, const Offset(-480, 0));
     await tester.pumpAndSettle();
@@ -364,10 +373,16 @@ void main() {
       tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
       'style-9',
     );
-    expect(tester.getCenter(last), lastCenter);
-    expect(tester.getCenter(previous).dx, lessThan(lastCenter.dx));
+    expect(last.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(previous).dx, lessThan(tester.getCenter(last).dx));
     expect(first.hitTestable(), findsNothing);
+    await tester.drag(strip, const Offset(-160, 0));
+    await tester.pumpAndSettle();
     expect(find.text('Farbe 9').hitTestable(), findsOneWidget);
+    expect(
+      tester.getCenter(last).dx,
+      lessThan(tester.getCenter(find.text('Farbe 9')).dx),
+    );
     expect(find.byTooltip('Versmarkierung entfernen'), findsNothing);
     await tester.tap(last);
     await tester.pumpAndSettle();
@@ -377,7 +392,6 @@ void main() {
     );
     expect(last.hitTestable(), findsOneWidget);
     expect(first.hitTestable(), findsNothing);
-    expect(tester.getCenter(last), lastCenter);
     expect(find.text('Farbe 9'), findsNothing);
     expect(api.actions.map((action) => action['action']), [
       'setHighlight',

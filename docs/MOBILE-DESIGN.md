@@ -69,8 +69,8 @@ keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 Langes Drücken wählt einen Vers; weitere Berührungen fügen Verse hinzu oder entfernen sie aus
 der Auswahl. Über oder unter dem zuletzt ausgewählten Vers öffnet sich die
 Markierungspalette als waagerecht wischbare Zeile. Die Farben behalten ihre Reihenfolge.
-Der Name der aktiven Markierung steht daneben. Ein erneuter Tipp auf die aktive
-Farbe entfernt die Markierung. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
+Der Name der aktiven Markierung steht direkt nach ihrer Farbe und scrollt mit.
+Ein erneuter Tipp auf die aktive Farbe entfernt die Markierung. Die senkrechte Symbolleiste bietet Sammlung, Notiz,
 Teilen und das Aufheben der Auswahl. Die Versnummer bietet im Versmenü zusätzlich einen
 zugänglichen Einstieg in die Auswahl. Notizen verknüpfen die gewählten Stellen einzeln.
 Ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
@@ -134,16 +134,17 @@ Der E-Ink-Modus bietet Schwarzweiß und Farb-E-Ink. Beide Varianten verwenden
 weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
 Farb-E-Ink ergänzt kontrastreiche Akzente und farbige Tabgruppen. In allen Lesemodi
 erscheinen Markierungen als Unterstriche. Schwung und Neigung variieren je Vers und
-Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen wird der vorhandene Strich dicker
-und reicht von der Versnummer bis zum Versende. Bei einem unmarkierten Vers zeigt
-ein neutraler gestrichelter Strich die Auswahl. Den Markierungsnamen zeigt die Palette
-am Vers. Die Geräteauswahl bleibt lokal.
+Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen beginnt der Strich an der Versnummer
+und reicht bis zum Versende. Bei ausgewählten Versen ist der Strich kurz gestrichelt.
+Er behält die gespeicherte Farbe oder bleibt bei einem unmarkierten Vers neutral.
+Den Markierungsnamen zeigt die Palette am Vers. Die Geräteauswahl bleibt lokal.
 
 Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
 Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
 die obere Menüleiste nach oben und die untere nach unten. Beide verblassen auch
-im E-Ink-Modus. Im Online-Reader rücken Werk und aktuelle Stelle nach oben links
-an den Platz des Logos. Ein Tipp darauf blendet die Menüs ein. Bei reduzierter
+im E-Ink-Modus. Im Online-Reader gleitet die grüne Werk- und Stellenangabe aus der
+Reader-Zeile nach links oben auf die Höhe des Logos. Die Kopfleiste bleibt gleich
+hoch. Ein Tipp auf die Stellenangabe blendet die Menüs ein. Bei reduzierter
 Bewegung in den Systemeinstellungen wechseln die Leisten sofort.
 
 
