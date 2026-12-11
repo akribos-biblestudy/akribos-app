@@ -417,6 +417,15 @@ class SigningTests(unittest.TestCase):
 
 
 class UploadTests(unittest.TestCase):
+    def test_signed_ipa_must_record_ios_sdk_27_or_later(self):
+        for sdk in ['iphoneos27.0', 'iphoneos27.2', 'iphoneos28.0']:
+            with self.subTest(sdk=sdk):
+                self.assertEqual(ios.ipa_sdk_name({'DTSDKName': sdk}), sdk)
+        for info in [{}, {'DTSDKName': 27}, {'DTSDKName': 'iphoneos26.2'},
+                     {'DTSDKName': 'iphonesimulator27.2'}]:
+            with self.subTest(info=info), self.assertRaisesRegex(ios.ReleaseError, 'iOS 27 SDK'):
+                ios.ipa_sdk_name(info)
+
     def test_verification_only_plan_never_reaches_upload_tooling(self):
         with patch.object(ios, 'checked_plan', return_value={'verificationOnly': True}), \
                 patch.object(ios, 'run') as command:

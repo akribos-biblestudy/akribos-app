@@ -224,6 +224,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final api = SelectionApi(readerFixture()..['versePerLine'] = false);
+    final style = asMaps(api.data['highlightStyles']).single;
+    style['color'] = '#FFF1C6';
+    final initial = asMap(asMaps(api.data['columns']).first['initialChapter']);
+    asMaps(initial['highlights']).single['color'] = style['color'];
     addTearDown(api.dispose);
     await tester.pumpWidget(
       app(api, const ReaderScreen(path: '/Joh1'), eInk: true, eInkColor: true),
@@ -245,6 +249,33 @@ void main() {
     expect(
       tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
       'yellow',
+    );
+    final swatch = find.descendant(
+      of: palette,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+      ),
+    );
+    final color =
+        (tester.widget<DecoratedBox>(swatch).decoration as BoxDecoration)
+            .color!;
+    final source = verseColor(asString(style['color']))!;
+    double yellowHue(Color color) => (color.g - color.b) / (color.r - color.b);
+    double hsiSaturation(Color color) =>
+        1 - color.b / ((color.r + color.g + color.b) / 3);
+    expect(yellowHue(color), closeTo(yellowHue(source), .01));
+    expect(hsiSaturation(color), greaterThan(hsiSaturation(source)));
+    final painter = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<VerseMarkerPainter>()
+        .first;
+    expect(
+      (Canvas canvas) => painter.paint(canvas, painter.paragraph()!.size),
+      paints..path(color: color),
     );
     expect(displayedText(), isNot(contains('(Markiert:')));
     await selectVerse(tester, 1, flow: true);
@@ -412,6 +443,38 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('closing the verse bar restores the previous reading focus', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final api = SelectionApi(readerFixture());
+    addTearDown(api.dispose);
+    await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+    await tester.pumpAndSettle();
+
+    final viewport = find.byType(CustomScrollView).hitTestable().first;
+    final navigation = find.byType(FloatingNavigationBar);
+    final location = find.byTooltip('Lesemenüs einblenden');
+    await tester.drag(viewport, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(location, findsOneWidget);
+    await selectVerse(tester, 5, longPress: true);
+    expect(find.byType(ReaderVerseActionBar), findsOneWidget);
+    await tester.tap(find.byTooltip('Auswahl aufheben'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderVerseActionBar), findsNothing);
+    expect(location, findsOneWidget);
+    expect(navigation.hitTestable(), findsNothing);
+    await tester.tap(location);
+    await tester.pumpAndSettle();
+    expect(navigation, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('the wider strip preserves its order and position when marking', (
     tester,

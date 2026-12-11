@@ -47,8 +47,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   ios:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,18 +63,20 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Build unsigned iOS simulator app
         run: flutter build ios --simulator --debug --no-codesign --no-pub
-      - name: Select an installed iPhone simulator
+      - name: Select an iPhone simulator matching the Xcode SDK
         run: |
           xcrun simctl list devices available --json > "$RUNNER_TEMP/ios-simulators.json"
+          sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          export IOS_SIM_RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-${sdk_version//./-}"
           python3 - <<'PYTHON'
           import json, os
           from pathlib import Path
           data = json.loads((Path(os.environ['RUNNER_TEMP']) / 'ios-simulators.json').read_text())
-          devices = [device for runtime, items in data['devices'].items()
-                     if 'iOS' in runtime for device in items
+          runtime = os.environ['IOS_SIM_RUNTIME']
+          devices = [device for device in data['devices'].get(runtime, [])
                      if device.get('isAvailable') and device['name'].startswith('iPhone')]
           if not devices:
-              raise SystemExit('No available iPhone simulator on this runner')
+              raise SystemExit(f'No available iPhone simulator in {runtime}')
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write('IOS_TEST_DEVICE=' + devices[0]['udid'] + '\n')
           PYTHON

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_scope.dart';
+import '../../widgets/app_update_notice.dart';
 import '../../widgets/common.dart';
 import '../search/search_screen.dart';
 import 'books.dart';
@@ -224,6 +225,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   late String _filterState;
   AppScope? _scope;
   Timer? _timer;
+  Timer? _highlightPoll;
+  int _highlightGeneration = 0;
   Future<bool>? _saving;
   final _panes = <String, GlobalKey<_ChapterPaneState>>{};
   // Keep the live label independent of the chapter viewport and storage.
@@ -286,6 +289,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     super.initState();
     _adopt();
     WidgetsBinding.instance.addObserver(this);
+    _scheduleHighlightPoll();
   }
 
   @override
@@ -310,6 +314,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         _selectionTab = null;
       }
       _scope?.setNavigationGuard(this, widget.active ? _flush : null);
+      _scheduleHighlightPoll();
+      if (widget.active) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_refreshHighlights());
+        });
+      }
     }
   }
 
@@ -318,6 +328,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _referenceRevision.dispose();
     _timer?.cancel();
+    _highlightPoll?.cancel();
     _scope?.setNavigationGuard(this, null);
     widget.controller?.detach(this);
     for (final controller in _pageControllers.values) {
@@ -328,10 +339,52 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _scheduleHighlightPoll();
     if (!widget.active) return;
     if (state == AppLifecycleState.inactive) {
       unawaited(_flush());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshHighlights());
     }
+  }
+
+  void _scheduleHighlightPoll() {
+    _highlightGeneration++;
+    _highlightPoll?.cancel();
+    _highlightPoll = null;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!widget.active ||
+        _data['user'] == null ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      return;
+    }
+    _highlightPoll = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_refreshHighlights()),
+    );
+  }
+
+  Future<void> _refreshHighlights() async {
+    if (_highlightPoll == null || _busy) return;
+    final tile = asMaps(_workspace['tiles'])
+        .firstWhere((item) => item['id'] == _mobileTile, orElse: () => {});
+    final tab = _shownTab(tile);
+    final pane = _panes[asString(tab['id'])]?.currentState;
+    if (pane == null || pane.widget.resource['kind'] != 'bible') return;
+    final api = _scope!.api;
+    final identity = api.offlineIdentityGeneration;
+    final generation = _highlightGeneration;
+    await pane.refreshHighlights(
+      pollGeneration: generation,
+      canApply: () =>
+          mounted &&
+          !_busy &&
+          generation == _highlightGeneration &&
+          identity == api.offlineIdentityGeneration,
+      onChanged: () {
+        if (_selectionTab != null) setState(() {});
+      },
+    );
   }
 
   @override
@@ -437,8 +490,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       return;
     }
     if (_busy) return;
-    if (jsonEncode(activeTab(currentTile)['reference']) ==
-        jsonEncode(reference)) {
+    final previous = asMap(activeTab(currentTile)['reference']);
+    if (jsonEncode(previous) == jsonEncode(reference)) {
       return;
     }
     updateReadingPosition(
@@ -454,6 +507,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     _revision++;
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 700), _saveWhenPagesIdle);
+    if (previous['book'] != reference['book'] ||
+        previous['chapter'] != reference['chapter']) {
+      unawaited(_refreshHighlights());
+    }
     if (tab['linkSet'] != null) {
       for (final otherTile in asMaps(_workspace['tiles'])) {
         final other = activeTab(otherTile);
@@ -481,6 +538,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
 
   Future<void> _mutate(String action, Json fields) async {
     if (_busy || !await _flush() || !mounted) return;
+    _highlightGeneration++;
     setState(() => _busy = true);
     try {
       final path = readerPath(_workspace, _state);
@@ -868,6 +926,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         _selectionTab != selectionTab) {
       return;
     }
+    _highlightGeneration++;
     setState(() => _busy = true);
     final collection = result == 'newList' || result.startsWith('list:');
     final completed = <String>[];
@@ -1865,11 +1924,18 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                       child: ColoredBox(color: Colors.black),
                     ),
                   Expanded(
-                    child: ReaderNotesCompanion(
-                      key: _companionPane,
-                      reference: Map.of(asMap(selectedTab['reference'])),
-                      active: widget.active,
-                      flush: _flush,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: widget.focusedReading
+                            ? 0
+                            : MediaQuery.paddingOf(context).bottom,
+                      ),
+                      child: ReaderNotesCompanion(
+                        key: _companionPane,
+                        reference: Map.of(asMap(selectedTab['reference'])),
+                        active: widget.active,
+                        flush: _flush,
+                      ),
                     ),
                   ),
                 ],
@@ -1886,16 +1952,16 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         key: const ValueKey('reader-two-columns'),
         children: [
           _companion.onLeft ? companion : primary,
-          if (widget.focusedReading)
-            const SizedBox.shrink()
-          else
-            VerticalDivider(
+          Opacity(
+            opacity: widget.focusedReading ? 0 : 1,
+            child: VerticalDivider(
               width: _scope!.eInk ? 2 : 1,
               thickness: _scope!.eInk ? 2 : 1,
               color: _scope!.eInk
                   ? Colors.black
                   : Theme.of(context).colorScheme.outlineVariant,
             ),
+          ),
           _companion.onLeft ? primary : companion,
         ],
       );
@@ -1935,233 +2001,233 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     final query = asString(_searches[tab['id']]);
     final tabKey = asString(tab['id']);
     final selecting = _selectionTab == '$tabKey:${resource['id']}';
+    final showHeader = !widget.focusedReading || widget.controller == null;
+    final paneKey = _panes.putIfAbsent(
+      tabKey,
+      () => GlobalKey<_ChapterPaneState>(),
+    );
+    final chrome = _resourceToolbar(context, tile, tab, resource);
+    Widget body(double topInset) => Column(
+      children: [
+        if (query.isNotEmpty || resource['kind'] == 'lexicon')
+          SizedBox(height: showHeader ? topInset : 0),
+        if (query.isNotEmpty)
+          Material(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: ListTile(
+              dense: true,
+              title: Text('Suche: $query'),
+              trailing: IconButton(
+                tooltip: 'Suche schließen',
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  setState(() {
+                    _searches.remove(tab['id']);
+                    _dirty = true;
+                    _revision++;
+                  });
+                  _flush();
+                },
+              ),
+            ),
+          ),
+        Expanded(
+          child: query.isNotEmpty
+              ? TabSearchPanel(
+                  resourceId: asString(tab['resourceId']),
+                  query: query,
+                  onOpen: (reference) => _mutate('setTabReference', {
+                    'tileId': tile['id'],
+                    'tabId': tab['id'],
+                    'reference': referenceLabel(reference),
+                  }),
+                )
+              : resource['kind'] == 'lexicon'
+              ? LexiconStudy(
+                  tab: _studyTab(tab),
+                  entry: column['lexiconEntry'] is Map
+                      ? asMap(column['lexiconEntry'])
+                      : const {},
+                  onOpen: (reference) => _mutate('openBibleReference', {
+                    'reference': referenceLabel(reference),
+                    if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
+                  }),
+                )
+              : _ChapterPane(
+                  key: paneKey,
+                  cache: _chapterCaches.putIfAbsent(
+                    '$tabKey:${resource['id']}',
+                    _ChapterCache.new,
+                  ),
+                  initial: asMap(column['initialChapter']),
+                  active:
+                      widget.active &&
+                      _shownTab(tile)['id'] == tab['id'] &&
+                      _mobileTile == tile['id'],
+                  resource: resource,
+                  reference: asMap(tab['reference']),
+                  topInset: topInset,
+                  focusedReading: !showHeader,
+                  fontScale: asInt(_data['readerFontScale'], 100) / 100,
+                  versePerLine: _versePerLine,
+                  selectionMode: selecting,
+                  selectedKeys: selecting ? _selectedVerses.keys.join('|') : '',
+                  onReadingFocusChanged: (focused) {
+                    if (widget.active && resource['kind'] == 'bible') {
+                      widget.onReadingFocusChanged?.call(focused);
+                    }
+                  },
+                  onPosition: (reference) => _position(tile, tab, reference),
+                  onWord: (reference, word, position) =>
+                      _word(tile, tab, reference, word, position),
+                  onVerse: (chapter, cell, reference) =>
+                      _verseMenu(tab, chapter, cell, reference),
+                  onSelect: (chapter, cell, reference) =>
+                      _toggleVerse(tab, chapter, cell, reference),
+                  onReference: (reference) => _mutate('openBibleReference', {
+                    'reference': referenceLabel(reference),
+                    if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
+                  }),
+                  onReferenceText: (reference) =>
+                      _mutate('openBibleReference', {
+                        'reference': reference,
+                        if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
+                      }),
+                ),
+        ),
+        if (showHeader && (query.isNotEmpty || resource['kind'] == 'lexicon'))
+          SizedBox(height: MediaQuery.paddingOf(context).bottom),
+      ],
+    );
+
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: widget.controller == null
+          ? Column(
+              children: [
+                chrome,
+                Expanded(child: body(0)),
+              ],
+            )
+          : ReadingTopOverlay(
+              chrome: ReadingChrome(
+                visible: showHeader,
+                maintainSize: true,
+                child: chrome,
+              ),
+              body: body,
+            ),
+    );
+  }
+
+  Widget _resourceToolbar(
+    BuildContext context,
+    Json tile,
+    Json tab,
+    Json resource,
+  ) {
     final controller = widget.controller;
     final ownsLocation =
         controller != null &&
         widget.active &&
         _mobileTile == tile['id'] &&
         _shownTab(tile)['id'] == tab['id'];
-    final showHeader = !widget.focusedReading || controller == null;
-    final duration =
-        View.of(context)
-            .platformDispatcher
-            .accessibilityFeatures
-            .disableAnimations
-        ? Duration.zero
-        : const Duration(milliseconds: 260);
-    final paneKey = _panes.putIfAbsent(
-      tabKey,
-      () => GlobalKey<_ChapterPaneState>(),
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-      ),
+    return Material(
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: Column(
         children: [
-          TweenAnimationBuilder<double>(
-            tween: Tween(end: showHeader ? 1 : 0),
-            duration: duration,
-            curve: Curves.easeInOutCubic,
-            builder: (_, size, child) => ClipRect(
-              child: Align(
-                alignment: Alignment.topCenter,
-                heightFactor: size,
-                child: child,
-              ),
-            ),
-            child: IgnorePointer(
-              ignoring: !showHeader,
-              child: ExcludeSemantics(
-                excluding: !showHeader,
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextButton(
-                            onPressed: widget.focusedReading
-                                ? () =>
-                                      widget.onReadingFocusChanged?.call(false)
-                                : () => _goTo(tile, tab),
-                            child: ValueListenableBuilder(
-                              valueListenable: _referenceRevision,
-                              builder: (context, _, _) {
-                                // Resolve the current tab, since a navigation can replace
-                                // the workspace without recreating this pane.
-                                final currentTile = asMaps(_workspace['tiles'])
-                                    .firstWhere(
-                                      (item) => item['id'] == tile['id'],
-                                      orElse: () => tile,
-                                    );
-                                final currentTab = asMaps(currentTile['tabs'])
-                                    .firstWhere(
-                                      (item) => item['id'] == tab['id'],
-                                      orElse: () => tab,
-                                    );
-                                final reference = referenceLabel(
-                                  asMap(currentTab['reference']),
-                                );
-                                final label = Text(
-                                  key: ownsLocation
-                                      ? controller.readingLocationOrigin
-                                      : null,
-                                  '${_resourceTitle(tab)} · $reference',
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                );
-                                if (!ownsLocation) return label;
-                                return ValueListenableBuilder(
-                                  valueListenable:
-                                      controller.readingLocationInFlight,
-                                  child: label,
-                                  builder: (_, moving, child) => Opacity(
-                                    opacity: moving ? 0 : 1,
-                                    child: child,
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
+          if (controller != null) const AppUpdateNotice(),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: widget.focusedReading
+                      ? () => widget.onReadingFocusChanged?.call(false)
+                      : () => _goTo(tile, tab),
+                  child: ValueListenableBuilder(
+                    valueListenable: _referenceRevision,
+                    builder: (context, _, _) {
+                      // Resolve the current tab, since a navigation can replace
+                      // the workspace without recreating this pane.
+                      final currentTile = asMaps(_workspace['tiles'])
+                          .firstWhere(
+                            (item) => item['id'] == tile['id'],
+                            orElse: () => tile,
+                          );
+                      final currentTab = asMaps(currentTile['tabs']).firstWhere(
+                        (item) => item['id'] == tab['id'],
+                        orElse: () => tab,
+                      );
+                      final reference = referenceLabel(
+                        asMap(currentTab['reference']),
+                      );
+                      final label = Text(
+                        key: ownsLocation
+                            ? controller.readingLocationOrigin
+                            : null,
+                        '${_resourceTitle(tab)} · $reference',
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
-                        if (!widget.focusedReading)
-                          PopupMenuButton<String>(
-                            tooltip: 'Tab-Einstellungen',
-                            onSelected: (action) => _tabMenu(tile, tab, action),
-                            itemBuilder: (context) => [
-                              const PopupMenuItem(
-                                value: 'replace',
-                                child: Text('Werk wechseln'),
-                              ),
-                              const PopupMenuItem(
-                                value: 'close',
-                                child: Text('Tab schließen'),
-                              ),
-                              if (resource['kind'] == 'lexicon')
-                                const PopupMenuItem(
-                                  value: 'lookup',
-                                  child: Text('Lexikoneintrag öffnen'),
-                                ),
-                              const PopupMenuItem(
-                                value: 'details',
-                                child: Text('Informationen zum Werk'),
-                              ),
-                              const PopupMenuDivider(),
-                              for (final link in ['', 'A', 'B', 'C', 'D', 'E'])
-                                PopupMenuItem(
-                                  value: 'link:$link',
-                                  child: _groupChoice(tab, link),
-                                ),
-                            ],
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: ReaderGroupBadge(
-                                linkSet: tab['linkSet'] as String?,
-                                eInk: _scope!.eInk,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    if (_scope!.eInk)
-                      const SizedBox(
-                        width: double.infinity,
-                        height: 2,
-                        child: ColoredBox(color: Colors.black),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (query.isNotEmpty)
-            Material(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              child: ListTile(
-                dense: true,
-                title: Text('Suche: $query'),
-                trailing: IconButton(
-                  tooltip: 'Suche schließen',
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    setState(() {
-                      _searches.remove(tab['id']);
-                      _dirty = true;
-                      _revision++;
-                    });
-                    _flush();
-                  },
-                ),
-              ),
-            ),
-          Expanded(
-            child: query.isNotEmpty
-                ? TabSearchPanel(
-                    resourceId: asString(tab['resourceId']),
-                    query: query,
-                    onOpen: (reference) => _mutate('setTabReference', {
-                      'tileId': tile['id'],
-                      'tabId': tab['id'],
-                      'reference': referenceLabel(reference),
-                    }),
-                  )
-                : resource['kind'] == 'lexicon'
-                ? LexiconStudy(
-                    tab: _studyTab(tab),
-                    entry: column['lexiconEntry'] is Map
-                        ? asMap(column['lexiconEntry'])
-                        : const {},
-                    onOpen: (reference) => _mutate('openBibleReference', {
-                      'reference': referenceLabel(reference),
-                      if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
-                    }),
-                  )
-                : _ChapterPane(
-                    key: paneKey,
-                    cache: _chapterCaches.putIfAbsent(
-                      '$tabKey:${resource['id']}',
-                      _ChapterCache.new,
-                    ),
-                    initial: asMap(column['initialChapter']),
-                    active:
-                        widget.active &&
-                        _shownTab(tile)['id'] == tab['id'] &&
-                        _mobileTile == tile['id'],
-                    resource: resource,
-                    reference: asMap(tab['reference']),
-                    fontScale: asInt(_data['readerFontScale'], 100) / 100,
-                    versePerLine: _versePerLine,
-                    selectionMode: selecting,
-                    selectedKeys: selecting
-                        ? _selectedVerses.keys.join('|')
-                        : '',
-                    onReadingFocusChanged: (focused) {
-                      if (widget.active && resource['kind'] == 'bible') {
-                        widget.onReadingFocusChanged?.call(focused);
-                      }
+                        overflow: TextOverflow.ellipsis,
+                      );
+                      if (!ownsLocation) return label;
+                      return ValueListenableBuilder(
+                        valueListenable: controller.readingLocationInFlight,
+                        child: label,
+                        builder: (_, moving, child) =>
+                            Opacity(opacity: moving ? 0 : 1, child: child),
+                      );
                     },
-                    onPosition: (reference) => _position(tile, tab, reference),
-                    onWord: (reference, word, position) =>
-                        _word(tile, tab, reference, word, position),
-                    onVerse: (chapter, cell, reference) =>
-                        _verseMenu(tab, chapter, cell, reference),
-                    onSelect: (chapter, cell, reference) =>
-                        _toggleVerse(tab, chapter, cell, reference),
-                    onReference: (reference) => _mutate('openBibleReference', {
-                      'reference': referenceLabel(reference),
-                      if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
-                    }),
-                    onReferenceText: (reference) =>
-                        _mutate('openBibleReference', {
-                          'reference': reference,
-                          if (tab['linkSet'] != null) 'linkSet': tab['linkSet'],
-                        }),
                   ),
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Tab-Einstellungen',
+                onSelected: (action) => _tabMenu(tile, tab, action),
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'replace',
+                    child: Text('Werk wechseln'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'close',
+                    child: Text('Tab schließen'),
+                  ),
+                  if (resource['kind'] == 'lexicon')
+                    const PopupMenuItem(
+                      value: 'lookup',
+                      child: Text('Lexikoneintrag öffnen'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'details',
+                    child: Text('Informationen zum Werk'),
+                  ),
+                  const PopupMenuDivider(),
+                  for (final link in ['', 'A', 'B', 'C', 'D', 'E'])
+                    PopupMenuItem(
+                      value: 'link:$link',
+                      child: _groupChoice(tab, link),
+                    ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: ReaderGroupBadge(
+                    linkSet: tab['linkSet'] as String?,
+                    eInk: _scope!.eInk,
+                  ),
+                ),
+              ),
+            ],
           ),
+          if (_scope!.eInk)
+            const SizedBox(
+              width: double.infinity,
+              height: 2,
+              child: ColoredBox(color: Colors.black),
+            ),
         ],
       ),
     );
@@ -2302,6 +2368,8 @@ class _ChapterPane extends StatefulWidget {
     required this.cache,
     required this.resource,
     required this.reference,
+    required this.topInset,
+    required this.focusedReading,
     required this.onPosition,
     required this.onReadingFocusChanged,
     required this.onWord,
@@ -2316,6 +2384,8 @@ class _ChapterPane extends StatefulWidget {
     this.selectedKeys = '',
   });
   final Json initial, resource, reference;
+  final double topInset;
+  final bool focusedReading;
   final _ChapterCache cache;
   final double fontScale;
   final bool active, versePerLine;
@@ -2348,6 +2418,8 @@ class _ChapterPaneState extends State<_ChapterPane> {
   final _paragraphKeys = <String, GlobalKey<VerseTextState>>{};
   final _paragraphReferences = <String, List<Json>>{};
   List<Json> get _chapters => widget.cache.chapters;
+  final _highlightRequests = <(int, int, int)>{};
+  int _highlightRevision = 0;
   bool? _loadingPrevious;
   bool get _loading => _loadingPrevious != null;
   bool _aligning = false, _userScroll = false, _needsCapture = false;
@@ -2450,15 +2522,17 @@ class _ChapterPaneState extends State<_ChapterPane> {
     final key = _key({...reference, 'verse': null});
     final cache = widget.cache;
     return cache.requests.putIfAbsent(key, () {
-      final task = AppScope.of(context).api
-          .get(
-            '/api/reader/${reference['book']}/${reference['chapter']}?resource=${Uri.encodeComponent(asString(widget.resource['id']))}',
-          )
-          .then(asMap);
+      final task = _requestChapter(reference);
       task.whenComplete(() => cache.requests.remove(key)).ignore();
       return task;
     });
   }
+
+  Future<Json> _requestChapter(Json reference) => AppScope.of(context).api
+      .get(
+        '/api/reader/${reference['book']}/${reference['chapter']}?resource=${Uri.encodeComponent(asString(widget.resource['id']))}',
+      )
+      .then(asMap);
 
   String? _targetKey(Json reference) {
     String? target;
@@ -2505,51 +2579,37 @@ class _ChapterPaneState extends State<_ChapterPane> {
       }
       if (!mounted || !widget.active || generation != _generation) return;
       final target = _targetKey(reference);
-      if (target != null) {
-        final visibleContext = _visible[target];
-        if (visibleContext != null && visibleContext.mounted) {
-          await Scrollable.ensureVisible(
-            visibleContext,
-            duration: Duration.zero,
-            alignment: 0,
-          );
-          // A zero-duration scroll updates pixels before the paragraph's paint
-          // transform. Wait for layout before measuring the in-flow verse.
-          await WidgetsBinding.instance.endOfFrame;
-        } else {
-          // Rebase the two lazy slivers on the target. No estimated heights and no
-          // eager layout of the preceding verses are needed for an exact jump.
-          setState(() {
-            _anchorKey = target;
-            widget.cache.anchorKey = target;
-          });
-          if (_scroll.hasClients) _scroll.jumpTo(0);
-          await WidgetsBinding.instance.endOfFrame;
-          if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
-        }
+      if (target != null && _visible[target]?.mounted != true) {
+        // Rebase the two lazy slivers on the target. No measured heights
+        // of the preceding verses are needed for an exact jump.
+        setState(() {
+          _anchorKey = target;
+          widget.cache.anchorKey = target;
+        });
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+        await WidgetsBinding.instance.endOfFrame;
       }
-      if (target != null && !widget.versePerLine && mounted) {
+      if (!mounted || !widget.active || generation != _generation) return;
+      final viewport = _viewport.currentContext?.findRenderObject();
+      final item = _visible[target]?.findRenderObject();
+      if (viewport is RenderBox && item is RenderBox && _scroll.hasClients) {
+        final paragraph = _paragraphKeys[target]?.currentState;
+        final render = paragraph?.paragraph;
         final refs = _paragraphReferences[target] ?? [];
         final index = refs.lastIndexWhere(
           (ref) => asInt(ref['verse']) <= asInt(reference['verse']),
         );
-        final paragraph = _paragraphKeys[target]?.currentState;
-        final render = paragraph?.paragraph;
-        final viewport = _viewport.currentContext?.findRenderObject();
-        if (paragraph != null &&
-            render != null &&
-            viewport is RenderBox &&
-            _scroll.hasClients) {
-          final delta =
-              render.localToGlobal(Offset(0, paragraph.passageTop(index))).dy -
-              viewport.localToGlobal(Offset.zero).dy;
-          _scroll.jumpTo(
-            (_scroll.offset + delta).clamp(
-              _scroll.position.minScrollExtent,
-              _scroll.position.maxScrollExtent,
-            ),
-          );
-        }
+        final top = !widget.versePerLine && paragraph != null && render != null
+            ? render.localToGlobal(Offset(0, paragraph.passageTop(index))).dy
+            : item.localToGlobal(Offset.zero).dy;
+        final delta =
+            top - viewport.localToGlobal(Offset.zero).dy - _visibleTopInset;
+        _scroll.jumpTo(
+          (_scroll.offset + delta).clamp(
+            _scroll.position.minScrollExtent,
+            _scroll.position.maxScrollExtent,
+          ),
+        );
       }
       widget.cache.reference = Map.of(reference);
       widget.cache.versePerLine = widget.versePerLine;
@@ -2668,7 +2728,7 @@ class _ChapterPaneState extends State<_ChapterPane> {
     _needsCapture = false;
     final viewport = _viewport.currentContext?.findRenderObject();
     if (viewport is! RenderBox) return null;
-    final top = viewport.localToGlobal(Offset.zero).dy;
+    final top = viewport.localToGlobal(Offset.zero).dy + _visibleTopInset;
     Json? closest;
     var distance = double.infinity;
     for (final entry in _visible.entries) {
@@ -2709,6 +2769,8 @@ class _ChapterPaneState extends State<_ChapterPane> {
     }
     return closest;
   }
+
+  double get _visibleTopInset => widget.focusedReading ? 0 : widget.topInset;
 
   Json _cell(Json row) => asMap((row['cells'] as List).first);
   Json _verseReference(Json chapter, Json cell) => {
@@ -3096,6 +3158,54 @@ class _ChapterPaneState extends State<_ChapterPane> {
     });
   }
 
+  Future<void> refreshHighlights({
+    required int pollGeneration,
+    required bool Function() canApply,
+    required VoidCallback onChanged,
+  }) async {
+    if (!widget.active) return;
+    final reference = widget.cache.reference ?? widget.reference;
+    final book = asInt(reference['book']);
+    final number = asInt(reference['chapter']);
+    bool matchesChapter(Json data) {
+      final reference = asMap(data['reference']);
+      return asInt(reference['book']) == book &&
+          asInt(reference['chapter']) == number;
+    }
+
+    final chapter = _chapters.where(matchesChapter).firstOrNull;
+    final request = (book, number, pollGeneration);
+    if (chapter == null || !_highlightRequests.add(request)) return;
+    final generation = _generation;
+    try {
+      // Mutation readbacks must never reuse a poll that started before the write.
+      final response = await _requestChapter(reference);
+      final marks = response['highlights'];
+      if (!mounted ||
+          !widget.active ||
+          generation != _generation ||
+          !canApply() ||
+          !_chapters.any((current) => identical(current, chapter)) ||
+          !matchesChapter(response) ||
+          marks is! List ||
+          jsonEncode(marks) == jsonEncode(chapter['highlights'])) {
+        return;
+      }
+      setState(() {
+        chapter['highlights'] = marks;
+        if (matchesChapter(widget.initial)) {
+          widget.initial['highlights'] = marks;
+        }
+        _highlightRevision++;
+      });
+      onChanged();
+    } catch (_) {
+      // Keep the last confirmed markings during a temporary read failure.
+    } finally {
+      _highlightRequests.remove(request);
+    }
+  }
+
   Widget _buildContent(BuildContext context) {
     // Tab activation and local saves do not change the chapter's presentation.
     // Keep the lazy sliver tree (and its shaped paragraphs) across those updates.
@@ -3103,11 +3213,13 @@ class _ChapterPaneState extends State<_ChapterPane> {
     // still invalidate it; callbacks read the current widget when invoked.
     final inputs = (
       _entries,
+      _highlightRevision,
       _anchorKey,
       _loadingPrevious,
       _chapterLoadErrors[true],
       _chapterLoadErrors[false],
       _error,
+      widget.topInset,
       widget.fontScale,
       widget.versePerLine,
       widget.selectionMode,
@@ -3143,40 +3255,50 @@ class _ChapterPaneState extends State<_ChapterPane> {
         Expanded(
           child: ReadingScroll(
             onFocusChanged: (value) {
-              if (widget.active) widget.onReadingFocusChanged(value);
+              if (widget.active && !widget.selectionMode) {
+                widget.onReadingFocusChanged(value);
+              }
             },
             child: NotificationListener<ScrollNotification>(
               onNotification: _onScrollNotification,
               child: Scrollbar(
                 controller: _scroll,
-                child: CustomScrollView(
-                  key: _viewport,
-                  controller: _scroll,
-                  center: _center,
-                  scrollCacheExtent: const ScrollCacheExtent.pixels(280),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (_, index) => _item(anchor - 1 - index),
-                          childCount: anchor,
-                          addAutomaticKeepAlives: false,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final height = constraints.maxHeight;
+                    final topInset = widget.topInset.clamp(0.0, height);
+                    final bottomInset = MediaQuery.paddingOf(context).bottom;
+                    return CustomScrollView(
+                      key: _viewport,
+                      controller: _scroll,
+                      center: _center,
+                      anchor: height == 0 ? 0 : topInset / height,
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(280),
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(20, topInset, 20, 0),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (_, index) => _item(anchor - 1 - index),
+                              childCount: anchor,
+                              addAutomaticKeepAlives: false,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    SliverPadding(
-                      key: _center,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (_, index) => _item(anchor + index),
-                          childCount: _entries.length - anchor,
-                          addAutomaticKeepAlives: false,
+                        SliverPadding(
+                          key: _center,
+                          padding: EdgeInsets.fromLTRB(20, 0, 20, bottomInset),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (_, index) => _item(anchor + index),
+                              childCount: _entries.length - anchor,
+                              addAutomaticKeepAlives: false,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

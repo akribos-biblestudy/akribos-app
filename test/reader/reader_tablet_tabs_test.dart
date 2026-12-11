@@ -9,6 +9,7 @@ import 'package:akribos_app/features/reader/reader_controller.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
 import 'package:akribos_app/features/reader/reader_state.dart';
 import 'package:akribos_app/features/reader/reader_tab_grid.dart';
+import 'package:akribos_app/features/reader/reading_scroll.dart';
 import 'package:akribos_app/features/reader/verse_text.dart';
 import 'package:akribos_app/theme/akribos_theme.dart';
 import 'package:flutter/material.dart';
@@ -320,16 +321,14 @@ void main() {
         final paragraph = tester.state<VerseTextState>(
           find.byType(VerseText).first,
         );
-        final viewport = find
-            .descendant(
-              of: find.byType(PageView),
-              matching: find.byType(CustomScrollView),
-            )
-            .first;
+        final toolbar = find.descendant(
+          of: find.byType(ReadingTopOverlay),
+          matching: find.byType(ReadingChrome),
+        );
         final verseY = paragraph.paragraph!
             .localToGlobal(Offset(0, paragraph.passageTop(scrolledVerse - 1)))
             .dy;
-        expect((verseY - tester.getTopLeft(viewport).dy).abs(), lessThan(4));
+        expect((verseY - tester.getBottomLeft(toolbar).dy).abs(), lessThan(4));
       }
 
       final enable = controller.setCompanion(

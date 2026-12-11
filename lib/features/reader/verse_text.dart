@@ -254,6 +254,38 @@ Color? verseColor(String value) {
   return Color(hex.length == 6 ? 0xff000000 | parsed : parsed);
 }
 
+Color? verseHighlightSwatch(BuildContext context, String value) {
+  final color = verseColor(value);
+  return color != null && AkribosThemeTokens.of(context).eInkColor
+      ? _colorEInkHighlight(color)
+      : color;
+}
+
+Color _colorEInkHighlight(Color color) {
+  final strongest = math.max(color.r, math.max(color.g, color.b));
+  final weakest = math.min(color.r, math.min(color.g, color.b));
+  final intensity = (color.r + color.g + color.b) / 3;
+  // Keep the slightly tinted catalogue grey neutral and legible on white.
+  if (strongest - weakest <= 8 / 255) {
+    final grey = (math.min(intensity, .46) * 255).round();
+    return Color.fromARGB(255, grey, grey, grey);
+  }
+  // Increase HSI saturation by scaling all channel distances from the mean.
+  // Fit the result to the display range with one RGB multiplier to preserve hue.
+  final saturation = 1 - weakest / intensity;
+  final target = math.max(.50, saturation * 1.45).clamp(0, 1);
+  final gain = target / saturation;
+  double saturated(double channel) => intensity + (channel - intensity) * gain;
+  final exposure = math.min(1.0, .84 / saturated(strongest));
+  int channel(double value) => (saturated(value) * exposure * 255).round();
+  return Color.fromARGB(
+    255,
+    channel(color.r),
+    channel(color.g),
+    channel(color.b),
+  );
+}
+
 /// One verse in a paragraph. Offsets for Strong words restart for every verse.
 class VersePassage {
   const VersePassage({
@@ -382,7 +414,9 @@ class VerseTextState extends State<VerseText> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final highContrast = MediaQuery.highContrastOf(context);
-    final colorEInk = theme.extension<AkribosThemeTokens>()?.eInkColor == true;
+    final themeTokens = theme.extension<AkribosThemeTokens>();
+    final colorEInk = themeTokens?.eInkColor == true;
+    final filledMarks = themeTokens?.eInk != true && !highContrast;
     final textScaler = MediaQuery.textScalerOf(context);
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final inheritedStyle = DefaultTextStyle.of(context).style;
@@ -410,6 +444,7 @@ class VerseTextState extends State<VerseText> {
       inheritedStyle,
       highContrast,
       colorEInk,
+      filledMarks,
       textScaler,
       devicePixelRatio,
       widget.fontSize,
@@ -687,6 +722,7 @@ class VerseTextState extends State<VerseText> {
           selections: selections,
           highContrast: highContrast,
           colorEInk: colorEInk,
+          filledMarks: filledMarks,
           darkBackground: colors.brightness == Brightness.dark,
           inkColor: colors.onSurface,
           devicePixelRatio: devicePixelRatio,
@@ -847,6 +883,7 @@ class VerseMarkerPainter extends CustomPainter {
     required this.highContrast,
     required this.inkColor,
     this.colorEInk = false,
+    required this.filledMarks,
     this.darkBackground = false,
     this.devicePixelRatio = 1,
   });
@@ -854,7 +891,7 @@ class VerseMarkerPainter extends CustomPainter {
   final RenderParagraph? Function() paragraph;
   final List<VerseMarkerRange> ranges;
   final Map<VerseMarkerRange, List<VerseMarkerRange>> selections;
-  final bool highContrast, colorEInk, darkBackground;
+  final bool highContrast, colorEInk, filledMarks, darkBackground;
   final double devicePixelRatio;
 
   List<Rect> rectangles(VerseMarkerRange range) {
@@ -894,40 +931,65 @@ class VerseMarkerPainter extends CustomPainter {
   }
 
   Color _underlineColor(Color color) {
+    if (colorEInk) return _colorEInkHighlight(color);
     final hsl = HSLColor.fromColor(color.withValues(alpha: 1));
     final chroma =
         math.max(color.r, math.max(color.g, color.b)) -
         math.min(color.r, math.min(color.g, color.b));
     final lightness = darkBackground
         ? math.max(hsl.lightness, .63)
-        : math.min(hsl.lightness, colorEInk ? .46 : .54);
-    final boost = colorEInk ? 1.32 : 1.10;
+        : math.min(hsl.lightness, .54);
     // The catalogue's neutral grey (#E5E7EB) has a slight blue cast. Judge
     // neutrality by actual channel spread, which HSL saturation exaggerates
     // in very light colors. Darken pastels without magnifying that effect.
     final saturation = chroma <= 8 / 255
         ? 0.0
-        : ((chroma * boost) / (1 - (2 * lightness - 1).abs())).clamp(0.0, 1.0);
+        : ((chroma * 1.10) / (1 - (2 * lightness - 1).abs())).clamp(0.0, 1.0);
     return hsl.withLightness(lightness).withSaturation(saturation).toColor();
   }
 
-  Path _underlinePath(
+  Color _fillColor(Color color) {
+    final hsl = HSLColor.fromColor(color);
+    // Keep text legible even with very dark or very bright custom swatches.
+    final lightness = darkBackground
+        ? hsl.lightness.clamp(.35, .64)
+        : hsl.lightness.clamp(.70, .79);
+    return hsl
+        .withLightness(lightness)
+        .withAlpha(darkBackground ? .39 : .69)
+        .toColor();
+  }
+
+  Path _strokePath(
     Rect rect, {
     required int seed,
     required double thickness,
+    bool markerBand = false,
   }) {
     final random = math.Random(seed);
     final left = rect.left, right = rect.right, width = rect.width;
     final baseline = rect.bottom - thickness / 2;
+    final curvature = markerBand ? .45 : 1.0;
     final bend =
         (width * .016).clamp(.22, 1.32) *
         (.83 + random.nextDouble() * .32) *
-        (random.nextBool() ? 1 : -1);
-    final knee = .46 + random.nextDouble() * .20;
-    final tilt = (random.nextDouble() - .5) * .75;
+        (random.nextBool() ? 1 : -1) *
+        curvature;
+    final knee = markerBand
+        ? .51 + random.nextDouble() * .10
+        : .46 + random.nextDouble() * .20;
+    final tilt = (random.nextDouble() - .5) * .75 * curvature;
     final half = thickness / 2;
-    final startHalf = half * (.62 + random.nextDouble() * .27);
-    final endHalf = half * (.48 + random.nextDouble() * .28);
+    final startHalf =
+        half *
+        (markerBand
+            ? .87 + random.nextDouble() * .08
+            : .62 + random.nextDouble() * .27);
+    final endHalf =
+        half *
+        (markerBand
+            ? .84 + random.nextDouble() * .09
+            : .48 + random.nextDouble() * .28);
     final leftY = baseline + tilt;
     final middleY = baseline - bend * .32;
     final rightY = baseline - tilt;
@@ -978,21 +1040,28 @@ class VerseMarkerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final coloredMarks = colorEInk || !highContrast;
+    final coloredUnderlines = !filledMarks && (colorEInk || !highContrast);
     final nominalThickness = colorEInk ? 3.0 : 2.0;
     final thickness =
         (nominalThickness * devicePixelRatio).ceil() / devicePixelRatio;
-    final selectedMarks = selections.values.expand((marks) => marks).toSet();
+    final selectedMarks = filledMarks
+        ? const <VerseMarkerRange>{}
+        : selections.values.expand((marks) => marks).toSet();
     for (final range in ranges) {
       if (selectedMarks.contains(range)) continue;
       final paint = Paint()
-        ..color = coloredMarks ? _underlineColor(range.color) : inkColor;
+        ..color = filledMarks
+            ? _fillColor(range.color)
+            : coloredUnderlines
+            ? _underlineColor(range.color)
+            : inkColor;
       for (final (line, rect) in rectangles(range).indexed) {
         canvas.drawPath(
-          _underlinePath(
-            rect,
+          _strokePath(
+            filledMarks ? rect.translate(0, -rect.height * .07) : rect,
             seed: range.strokeSeed ^ (line * 0x45d9f3b),
-            thickness: thickness,
+            thickness: filledMarks ? rect.height * .86 : thickness,
+            markerBand: filledMarks,
           ),
           paint,
         );
@@ -1003,22 +1072,22 @@ class VerseMarkerPainter extends CustomPainter {
       final pending = entry.value.isEmpty;
       final whole = entry.value.where((mark) => mark.wholeVerse).lastOrNull;
       final paint = Paint()
-        ..color = pending
+        ..color = pending || filledMarks
             ? (darkBackground ? Colors.white : Colors.black).withValues(
                 alpha: highContrast ? 1 : .68,
               )
-            : coloredMarks && whole != null
+            : coloredUnderlines && whole != null
             ? _underlineColor(whole.color)
             : selection.color;
       final partials = [
-        if (coloredMarks)
+        if (coloredUnderlines)
           for (final mark in entry.value)
             if (!mark.wholeVerse)
               for (final rect in rectangles(mark))
                 (rect, Paint()..color = _underlineColor(mark.color)),
       ];
       for (final (line, rect) in rectangles(selection).indexed) {
-        final path = _underlinePath(
+        final path = _strokePath(
           rect,
           seed: selection.strokeSeed ^ (line * 0x45d9f3b),
           thickness: colorEInk ? 2.4 : 1.8,

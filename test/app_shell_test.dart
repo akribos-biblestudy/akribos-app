@@ -8,6 +8,7 @@ import 'package:akribos_app/core/app_scope.dart';
 import 'package:akribos_app/core/deep_link.dart';
 import 'package:akribos_app/main.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
+import 'package:akribos_app/features/reader/verse_text.dart';
 import 'package:akribos_app/features/reader/reader_state.dart';
 import 'package:akribos_app/features/reader/reader_local_store.dart';
 import 'package:akribos_app/features/documents/documents_screen.dart';
@@ -240,6 +241,11 @@ void main() {
 
     final viewport = find.byType(CustomScrollView).hitTestable().first;
     final normalTop = tester.getTopLeft(viewport).dy;
+    final controller = tester.widget<CustomScrollView>(viewport).controller!;
+    final paragraph = find.byType(VerseText).first;
+    double paragraphOrigin() =>
+        tester.getTopLeft(paragraph).dy + controller.position.pixels;
+    final textOrigin = paragraphOrigin();
     final logoCenter = tester.getCenter(logo);
     final headerHeight = tester.getSize(header).height;
     final originKey = tester
@@ -254,6 +260,7 @@ void main() {
     final flightStart = tester.getCenter(location);
     await tester.pump(const Duration(milliseconds: 125));
     final midpoint = tester.getCenter(location);
+    final midpointTextOrigin = paragraphOrigin();
     await tester.pumpAndSettle();
     final destination = tester.getCenter(location);
     expect(flightStart.dx, closeTo(origin.dx, 1));
@@ -261,6 +268,8 @@ void main() {
     expect(midpoint.dx, inExclusiveRange(destination.dx, flightStart.dx));
     expect(midpoint.dy, inExclusiveRange(destination.dy, flightStart.dy));
     expect(destination.dy, closeTo(logoCenter.dy, 1));
+    expect(midpointTextOrigin, closeTo(textOrigin, 1));
+    expect(paragraphOrigin(), closeTo(textOrigin, 1));
     expect(tester.getSize(header).height, headerHeight);
     expect(
       tester.getRect(location).left - tester.getRect(header).left,
@@ -286,7 +295,7 @@ void main() {
     final initialLocation = tester.widget<Text>(locationRef).data;
     final readingTop = tester.getTopLeft(viewport).dy;
     expect(readingTop, greaterThanOrEqualTo(cutout.bottom));
-    expect(normalTop - readingTop, greaterThan(40));
+    expect(readingTop, normalTop);
     expect(tester.getRect(location).right, lessThan(cutout.left));
     expect(tester.getCenter(location).dy, lessThan(cutout.bottom));
 
@@ -304,6 +313,7 @@ void main() {
     expect(returnMidpoint.dx, inExclusiveRange(destination.dx, origin.dx));
     expect(returnMidpoint.dy, inExclusiveRange(destination.dy, origin.dy));
     await tester.pumpAndSettle();
+    expect(paragraphOrigin(), closeTo(textOrigin, 1));
     expect(logo, findsOneWidget);
     expect(account, findsOneWidget);
     expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsOneWidget);

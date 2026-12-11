@@ -175,22 +175,26 @@ Offer whole-verse marking only; there is no word/partial-marking creation entry 
 Existing partial highlights retain rendering and source-bound deletion without data migration.
 In monochrome E-Ink flow text, the next verse starts on a new line after the visible
 end-of-run highlight label. Color E-Ink draws stronger, opaque colored underlines
-with no trailing labels. E-Ink underlines and the temporary selection use gently
+with no trailing labels. In color E-Ink, both marking menus show the same
+opaque color as the underline. Increase HSI saturation and scale the result
+uniformly to preserve hue. Neutral colors remain achromatic. E-Ink underlines
+and the temporary selection use gently
 curved paint paths tied to the shaped glyph bounds. Their variation is stable per
-verse and wrapped line. Normal reading and both E-Ink variants use underlines for
-saved marks. The colored modes adjust lightness for contrast, preserve hue and keep
-neutral swatches, including catalogue grey, achromatic. Selected verses use short
-dashes from the verse number to the end. A saved mark keeps its color while selected,
-and an unmarked verse uses neutral dashes.
-Existing word-range colors are painted on their segment of the same stroke.
+verse and wrapped line. Normal reading paints translucent hand-drawn marker
+bands behind the glyphs. Both E-Ink variants and the system high-contrast mode
+use underlines. Selected verses use short dashes from the verse number to the
+end. On normal displays the saved band stays visible above neutral dashes. With
+underlines, saved colors follow their range along the dashed stroke. An unmarked
+verse uses neutral dashes.
 A selection replaces the app's bottom navigation with an inset verse menu that
 reserves body space and stays usable after the verse leaves the viewport. The heading
 lists all selected references and contains the close control. Below it the marking
 styles scroll in their configured order. The outer insets clear rounded display
 corners. The selected style's name appears next to its swatch. Tapping the swatch
 clears an existing whole-verse mark. The last row offers
-collections, notes and sharing. Clearing the selection or pressing Back restores
-navigation in the shell. The Reader owns selection, data and mutations; the shell
+collections, notes and sharing. Clearing the selection or pressing Back returns to
+the previous reading mode. Scroll gestures while the selection is open keep that mode.
+The Reader owns selection, data and mutations; the shell
 only hosts its published menu. The separate verse menu retains source-bound
 actions. Preserve ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
@@ -226,6 +230,9 @@ navigation guards and the retained Reader; failed saves block launching. Dispose
 outstanding check deadlines. No forced update, background installation or push permission.
 CI includes Android policy tests and an unsigned iOS simulator build plus native XCTest;
 that does not establish Store/device acceptance or authorize publication.
+iOS CI and TestFlight use the same pinned Xcode 27 toolchain on GitHub's `xcode-27` runner.
+The signed IPA must report an iOS SDK of at least 27 before upload. The app still
+targets iOS 15.
 Flutter CI cancels superseded runs per event/ref; reruns use a separate run-ID group so
 an older exact-commit verification cannot cancel current main CI. TestFlight preflight
 may retry one cancelled older source push CI after validating release identity; actual
@@ -330,8 +337,9 @@ Platz neben der Kamera. Die Kopfleiste behält dabei ihre Höhe.
 Ein Tipp auf die Stellenangabe blendet die Lesemenüs wieder ein. Die Positionsmeldung
 an die Kopfleiste bleibt von Speicherablauf und übriger Navigation getrennt.
 Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.
-Der Scrollcontroller des Readers bleibt eingebunden. Die Animation gilt auch für
-E-Ink und berücksichtigt die Systemeinstellung für reduzierte Bewegung.
+Die Leisten überlagern den unveränderten Textausschnitt. Feste Scrollränder halten
+Kapitelanfang und -ende bei sichtbaren Leisten erreichbar. Der Scrollcontroller bleibt
+beim Wechsel eingebunden. Das gilt auch offline und bei reduzierter Bewegung.
 
 In reader bottom sheets, a downward gesture at the top scroll boundary drives the same
 route animation as the native sheet handle. Keep the content at its scroll boundary
@@ -342,3 +350,10 @@ System reduced motion remains effective.
 Online chapter streams preload in the direction of a user scroll, including a
 pull at either clamped edge. The anchored center sliver stays on the same verse
 when earlier chapters are prepended. Each failed edge keeps its own manual retry.
+
+Der angemeldete Online-Reader prüft die Markierungen des aktuellen Bibelkapitels
+alle 30 Sekunden, bei einem Kapitelwechsel per Scrollen und bei der Rückkehr zur App
+oder zur Leseansicht. Er nutzt den Reader-Kapitelendpunkt und aktualisiert im
+Kapitelcache nur die Markierungen. Eigene Schreibvorgänge und Sitzungswechsel
+verwerfen ältere Abfragen. Ausstehende Abfragen werden bei pausierter App oder
+verlassener Leseansicht nicht mehr angewendet.

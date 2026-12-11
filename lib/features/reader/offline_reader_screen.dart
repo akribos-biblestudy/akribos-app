@@ -28,6 +28,7 @@ class OfflineReaderScreen extends StatefulWidget {
     this.fontScale = 1,
     this.versePerLine = false,
     this.onPositionChanged,
+    this.reconnectButton,
     this.focusedReading = false,
     this.onReadingFocusChanged,
   });
@@ -38,6 +39,7 @@ class OfflineReaderScreen extends StatefulWidget {
   final Json? initialReference;
   final double fontScale;
   final bool versePerLine, focusedReading;
+  final Widget? reconnectButton;
   final ValueChanged<bool>? onReadingFocusChanged;
   final void Function(String resourceId, Json reference)? onPositionChanged;
 
@@ -48,6 +50,7 @@ class OfflineReaderScreen extends StatefulWidget {
 class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
   final _scroll = ScrollController();
   final _viewport = GlobalKey();
+  final _focusedToolbar = GlobalKey();
   final _center = const ValueKey('offline-center');
   final _chapterKeys = <String, GlobalKey>{};
   final _groupKeys = <String, GlobalKey<VerseTextState>>{};
@@ -64,6 +67,7 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
   int _current = 0;
   bool _reportScheduled = false;
   int _navigationGeneration = 0;
+  double _topInset = 0;
 
   @override
   void initState() {
@@ -262,8 +266,12 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
       return null;
     }
     final top = viewport.localToGlobal(Offset.zero).dy;
-    return (top: top, bottom: top + viewport.size.height);
+    return (top: top + _visibleTopInset, bottom: top + viewport.size.height);
   }
+
+  double get _visibleTopInset => widget.focusedReading
+      ? _focusedToolbar.currentContext?.size?.height ?? 0
+      : _topInset;
 
   int? _visibleChapterIndex(({double top, double bottom}) bounds) {
     final (:top, :bottom) = bounds;
@@ -525,7 +533,8 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
       final viewport = RenderAbstractViewport.of(render);
       final offset =
           viewport.getOffsetToReveal(render, 0).offset +
-          state.passageTop(target.$2);
+          state.passageTop(target.$2) -
+          _visibleTopInset;
       _scroll.jumpTo(
         offset.clamp(
           _scroll.position.minScrollExtent,
@@ -557,143 +566,172 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
             surface: Colors.white,
           )
         : Theme.of(context).colorScheme;
+    final passage = reference == null
+        ? null
+        : SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: widget.focusedReading
+                  ? () => widget.onReadingFocusChanged?.call(false)
+                  : _pickPassage,
+              icon: const Icon(Icons.menu_book_outlined),
+              label: Text(
+                'Buch und Kapitel · ${referenceLabel(reference)}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+    final border = widget.eInk
+        ? const SizedBox(
+            height: 2,
+            width: double.infinity,
+            child: ColoredBox(color: Colors.black),
+          )
+        : null;
+    final controls = Material(
+      color: colors.surface,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?widget.reconnectButton,
+          AppBar(primary: false, title: const Text('Offline lesen')),
+          if (_packages.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(
+                children: [
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(asString(resource['id'])),
+                    initialValue: asString(resource['id']),
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Werk'),
+                    items: [
+                      for (final p in _packages)
+                        DropdownMenuItem(
+                          value: asString(asMap(p['resource'])['id']),
+                          child: Text(
+                            asString(asMap(p['resource'])['name']),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (id) => _selectPackage(
+                      _packages.firstWhere(
+                        (p) => asMap(p['resource'])['id'] == id,
+                      ),
+                    ),
+                  ),
+                  if (widget.catalog.isNotEmpty)
+                    TextButton(
+                      onPressed: _showCatalog,
+                      child: const Text('Alle Werke anzeigen'),
+                    ),
+                  ?passage,
+                ],
+              ),
+            ),
+          ?border,
+        ],
+      ),
+    );
+    final body = widget.onReadingFocusChanged == null
+        ? Column(
+            children: [
+              controls,
+              Expanded(child: _readingContent(resource, scaler, 0)),
+            ],
+          )
+        : ReadingTopOverlay(
+            chrome: Stack(
+              children: [
+                ReadingChrome(
+                  visible: !widget.focusedReading,
+                  maintainSize: true,
+                  child: controls,
+                ),
+                if (widget.focusedReading && passage != null)
+                  Material(
+                    key: _focusedToolbar,
+                    color: colors.surface,
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: passage,
+                        ),
+                        ?border,
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            body: (topInset) => _readingContent(resource, scaler, topInset),
+          );
     return Theme(
       data: Theme.of(context).copyWith(
         colorScheme: colors,
         scaffoldBackgroundColor: widget.eInk ? Colors.white : null,
       ),
-      child: Scaffold(
-        body: Column(
-          children: [
-            ReadingChrome(
-              visible: !widget.focusedReading,
-              child: AppBar(primary: false, title: const Text('Offline lesen')),
-            ),
-            Expanded(
-              child: _packages.isEmpty
-                  ? const Center(child: Text('Keine Offline-Werke verfügbar.'))
-                  : Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Column(
-                            children: [
-                              ReadingChrome(
-                                visible: !widget.focusedReading,
-                                child: Column(
-                                  children: [
-                                    DropdownButtonFormField<String>(
-                                      key: ValueKey(asString(resource['id'])),
-                                      initialValue: asString(resource['id']),
-                                      isExpanded: true,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Werk',
-                                      ),
-                                      items: [
-                                        for (final p in _packages)
-                                          DropdownMenuItem(
-                                            value: asString(
-                                              asMap(p['resource'])['id'],
-                                            ),
-                                            child: Text(
-                                              asString(
-                                                asMap(p['resource'])['name'],
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                      ],
-                                      onChanged: (id) => _selectPackage(
-                                        _packages.firstWhere(
-                                          (p) =>
-                                              asMap(p['resource'])['id'] == id,
-                                        ),
-                                      ),
-                                    ),
-                                    if (widget.catalog.isNotEmpty)
-                                      TextButton(
-                                        onPressed: _showCatalog,
-                                        child: const Text(
-                                          'Alle Werke anzeigen',
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (reference != null)
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: OutlinedButton.icon(
-                                    onPressed: widget.focusedReading
-                                        ? () => widget.onReadingFocusChanged
-                                              ?.call(false)
-                                        : _pickPassage,
-                                    icon: const Icon(Icons.menu_book_outlined),
-                                    label: Text(
-                                      'Buch und Kapitel · ${referenceLabel(reference)}',
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (widget.eInk)
-                          const SizedBox(
-                            height: 2,
-                            width: double.infinity,
-                            child: ColoredBox(color: Colors.black),
-                          ),
-                        Expanded(
-                          child: resource['kind'] == 'lexicon'
-                              ? _OfflineLexicon(
-                                  key: ValueKey(resource['id']),
-                                  entries: _package['entries'] as List,
-                                  scale: scaler,
-                                )
-                              : _chapters.isEmpty
-                              ? const Center(
-                                  child: Text(
-                                    'Dieses Werk enthält keine Offline-Kapitel.',
-                                  ),
-                                )
-                              : ReadingScroll(
-                                  onFocusChanged: resource['kind'] == 'bible'
-                                      ? widget.onReadingFocusChanged
-                                      : null,
-                                  child: CustomScrollView(
-                                    key: _viewport,
-                                    controller: _scroll,
-                                    center: _center,
-                                    slivers: [
-                                      SliverList.builder(
-                                        itemCount: _anchor,
-                                        itemBuilder: (context, i) =>
-                                            _buildChapter(
-                                              _anchor - i - 1,
-                                              resource,
-                                              scaler,
-                                            ),
-                                      ),
-                                      SliverList.builder(
-                                        key: _center,
-                                        itemCount: _chapters.length - _anchor,
-                                        itemBuilder: (context, i) =>
-                                            _buildChapter(
-                                              _anchor + i,
-                                              resource,
-                                              scaler,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
+      child: Scaffold(body: body),
+    );
+  }
+
+  Widget _readingContent(Json resource, double scaler, double topInset) {
+    _topInset = topInset;
+    if (_packages.isEmpty ||
+        _chapters.isEmpty && resource['kind'] != 'lexicon') {
+      return Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: Center(
+          child: Text(
+            _packages.isEmpty
+                ? 'Keine Offline-Werke verfügbar.'
+                : 'Dieses Werk enthält keine Offline-Kapitel.',
+          ),
         ),
+      );
+    }
+    if (resource['kind'] == 'lexicon') {
+      return Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: _OfflineLexicon(
+          key: ValueKey(resource['id']),
+          entries: _package['entries'] as List,
+          scale: scaler,
+        ),
+      );
+    }
+    return ReadingScroll(
+      onFocusChanged: resource['kind'] == 'bible'
+          ? widget.onReadingFocusChanged
+          : null,
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final height = constraints.maxHeight;
+          final inset = topInset.clamp(0.0, height);
+          return CustomScrollView(
+            key: _viewport,
+            controller: _scroll,
+            center: _center,
+            anchor: height == 0 ? 0 : inset / height,
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(top: inset),
+                sliver: SliverList.builder(
+                  itemCount: _anchor,
+                  itemBuilder: (_, i) =>
+                      _buildChapter(_anchor - i - 1, resource, scaler),
+                ),
+              ),
+              SliverList.builder(
+                key: _center,
+                itemCount: _chapters.length - _anchor,
+                itemBuilder: (_, i) =>
+                    _buildChapter(_anchor + i, resource, scaler),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
