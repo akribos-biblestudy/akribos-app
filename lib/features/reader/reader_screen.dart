@@ -224,6 +224,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   late String _filterState;
   AppScope? _scope;
   Timer? _timer;
+  Timer? _highlightPoll;
+  int _highlightGeneration = 0;
   Future<bool>? _saving;
   final _panes = <String, GlobalKey<_ChapterPaneState>>{};
   // Keep the live label independent of the chapter viewport and storage.
@@ -286,6 +288,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     super.initState();
     _adopt();
     WidgetsBinding.instance.addObserver(this);
+    _scheduleHighlightPoll();
   }
 
   @override
@@ -310,6 +313,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         _selectionTab = null;
       }
       _scope?.setNavigationGuard(this, widget.active ? _flush : null);
+      _scheduleHighlightPoll();
+      if (widget.active) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_refreshHighlights());
+        });
+      }
     }
   }
 
@@ -318,6 +327,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _referenceRevision.dispose();
     _timer?.cancel();
+    _highlightPoll?.cancel();
     _scope?.setNavigationGuard(this, null);
     widget.controller?.detach(this);
     for (final controller in _pageControllers.values) {
@@ -328,10 +338,52 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _scheduleHighlightPoll();
     if (!widget.active) return;
     if (state == AppLifecycleState.inactive) {
       unawaited(_flush());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshHighlights());
     }
+  }
+
+  void _scheduleHighlightPoll() {
+    _highlightGeneration++;
+    _highlightPoll?.cancel();
+    _highlightPoll = null;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!widget.active ||
+        _data['user'] == null ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      return;
+    }
+    _highlightPoll = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_refreshHighlights()),
+    );
+  }
+
+  Future<void> _refreshHighlights() async {
+    if (_highlightPoll == null || _busy) return;
+    final tile = asMaps(_workspace['tiles'])
+        .firstWhere((item) => item['id'] == _mobileTile, orElse: () => {});
+    final tab = _shownTab(tile);
+    final pane = _panes[asString(tab['id'])]?.currentState;
+    if (pane == null || pane.widget.resource['kind'] != 'bible') return;
+    final api = _scope!.api;
+    final identity = api.offlineIdentityGeneration;
+    final generation = _highlightGeneration;
+    await pane.refreshHighlights(
+      pollGeneration: generation,
+      canApply: () =>
+          mounted &&
+          !_busy &&
+          generation == _highlightGeneration &&
+          identity == api.offlineIdentityGeneration,
+      onChanged: () {
+        if (_selectionTab != null) setState(() {});
+      },
+    );
   }
 
   @override
@@ -437,8 +489,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       return;
     }
     if (_busy) return;
-    if (jsonEncode(activeTab(currentTile)['reference']) ==
-        jsonEncode(reference)) {
+    final previous = asMap(activeTab(currentTile)['reference']);
+    if (jsonEncode(previous) == jsonEncode(reference)) {
       return;
     }
     updateReadingPosition(
@@ -454,6 +506,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     _revision++;
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 700), _saveWhenPagesIdle);
+    if (previous['book'] != reference['book'] ||
+        previous['chapter'] != reference['chapter']) {
+      unawaited(_refreshHighlights());
+    }
     if (tab['linkSet'] != null) {
       for (final otherTile in asMaps(_workspace['tiles'])) {
         final other = activeTab(otherTile);
@@ -481,6 +537,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
 
   Future<void> _mutate(String action, Json fields) async {
     if (_busy || !await _flush() || !mounted) return;
+    _highlightGeneration++;
     setState(() => _busy = true);
     try {
       final path = readerPath(_workspace, _state);
@@ -868,6 +925,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         _selectionTab != selectionTab) {
       return;
     }
+    _highlightGeneration++;
     setState(() => _busy = true);
     final collection = result == 'newList' || result.startsWith('list:');
     final completed = <String>[];
@@ -2348,6 +2406,8 @@ class _ChapterPaneState extends State<_ChapterPane> {
   final _paragraphKeys = <String, GlobalKey<VerseTextState>>{};
   final _paragraphReferences = <String, List<Json>>{};
   List<Json> get _chapters => widget.cache.chapters;
+  final _highlightRequests = <(int, int, int)>{};
+  int _highlightRevision = 0;
   bool? _loadingPrevious;
   bool get _loading => _loadingPrevious != null;
   bool _aligning = false, _userScroll = false, _needsCapture = false;
@@ -2450,15 +2510,17 @@ class _ChapterPaneState extends State<_ChapterPane> {
     final key = _key({...reference, 'verse': null});
     final cache = widget.cache;
     return cache.requests.putIfAbsent(key, () {
-      final task = AppScope.of(context).api
-          .get(
-            '/api/reader/${reference['book']}/${reference['chapter']}?resource=${Uri.encodeComponent(asString(widget.resource['id']))}',
-          )
-          .then(asMap);
+      final task = _requestChapter(reference);
       task.whenComplete(() => cache.requests.remove(key)).ignore();
       return task;
     });
   }
+
+  Future<Json> _requestChapter(Json reference) => AppScope.of(context).api
+      .get(
+        '/api/reader/${reference['book']}/${reference['chapter']}?resource=${Uri.encodeComponent(asString(widget.resource['id']))}',
+      )
+      .then(asMap);
 
   String? _targetKey(Json reference) {
     String? target;
@@ -3096,6 +3158,54 @@ class _ChapterPaneState extends State<_ChapterPane> {
     });
   }
 
+  Future<void> refreshHighlights({
+    required int pollGeneration,
+    required bool Function() canApply,
+    required VoidCallback onChanged,
+  }) async {
+    if (!widget.active) return;
+    final reference = widget.cache.reference ?? widget.reference;
+    final book = asInt(reference['book']);
+    final number = asInt(reference['chapter']);
+    bool matchesChapter(Json data) {
+      final reference = asMap(data['reference']);
+      return asInt(reference['book']) == book &&
+          asInt(reference['chapter']) == number;
+    }
+
+    final chapter = _chapters.where(matchesChapter).firstOrNull;
+    final request = (book, number, pollGeneration);
+    if (chapter == null || !_highlightRequests.add(request)) return;
+    final generation = _generation;
+    try {
+      // Mutation readbacks must never reuse a poll that started before the write.
+      final response = await _requestChapter(reference);
+      final marks = response['highlights'];
+      if (!mounted ||
+          !widget.active ||
+          generation != _generation ||
+          !canApply() ||
+          !_chapters.any((current) => identical(current, chapter)) ||
+          !matchesChapter(response) ||
+          marks is! List ||
+          jsonEncode(marks) == jsonEncode(chapter['highlights'])) {
+        return;
+      }
+      setState(() {
+        chapter['highlights'] = marks;
+        if (matchesChapter(widget.initial)) {
+          widget.initial['highlights'] = marks;
+        }
+        _highlightRevision++;
+      });
+      onChanged();
+    } catch (_) {
+      // Keep the last confirmed markings during a temporary read failure.
+    } finally {
+      _highlightRequests.remove(request);
+    }
+  }
+
   Widget _buildContent(BuildContext context) {
     // Tab activation and local saves do not change the chapter's presentation.
     // Keep the lazy sliver tree (and its shaped paragraphs) across those updates.
@@ -3103,6 +3213,7 @@ class _ChapterPaneState extends State<_ChapterPane> {
     // still invalidate it; callbacks read the current widget when invoked.
     final inputs = (
       _entries,
+      _highlightRevision,
       _anchorKey,
       _loadingPrevious,
       _chapterLoadErrors[true],

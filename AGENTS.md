@@ -345,3 +345,10 @@ System reduced motion remains effective.
 Online chapter streams preload in the direction of a user scroll, including a
 pull at either clamped edge. The anchored center sliver stays on the same verse
 when earlier chapters are prepended. Each failed edge keeps its own manual retry.
+
+Der angemeldete Online-Reader prüft die Markierungen des aktuellen Bibelkapitels
+alle 30 Sekunden, bei einem Kapitelwechsel per Scrollen und bei der Rückkehr zur App
+oder zur Leseansicht. Er nutzt den Reader-Kapitelendpunkt und aktualisiert im
+Kapitelcache nur die Markierungen. Eigene Schreibvorgänge und Sitzungswechsel
+verwerfen ältere Abfragen. Ausstehende Abfragen werden bei pausierter App oder
+verlassener Leseansicht nicht mehr angewendet.
