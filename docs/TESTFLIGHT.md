@@ -144,9 +144,13 @@ ohne `encryption_exempt=true` lassen die Angabe offen. Ein bereits hochgeladener
 Build mit fehlender Export-Einstufung muss in App Store Connect geklärt werden;
 nicht blind erneut hochladen.
 
-Der Workflow verwendet Flutter **3.47.0**, Xcode **26.3** auf `macos-15` und
-checksum-gepinnte Actions. Python benötigt außer der Standardbibliothek nur
-das auf dem Runner vorhandene OpenSSL, keine zusätzlichen PyPI-Abhängigkeiten.
+Die iOS-CI und der IPA-Build verwenden Flutter **3.47.0** und Xcode **27.2**
+auf dem Apple-Silicon-Runner `xcode-27`. Die CI führt XCTest auf einem
+iPhone-Simulator passend zum SDK aus. Die signierte IPA muss iOS SDK 27
+oder neuer ausweisen. Das Release-Manifest und die Zusammenfassung nennen
+das tatsächliche SDK. Das Mindestziel des App-Projekts ist iOS 15.
+Die Xcode-Auswahl und Actions sind fest gesetzt. Der macOS-Releasejob
+verwendet das vorinstallierte OpenSSL 3 für die PKCS#12-Konvertierung.
 
 ### Quelle und Freigabeprüfungen
 
@@ -177,8 +181,8 @@ Zertifikat und Profil werden nur in einem temporären Keychain importiert.
 Profiltyp, Team, Bundle-ID, Ablauf, Associated Domains und zum privaten Schlüssel
 passendes Zertifikat werden geprüft. Team und manuelle Signierung werden nur in
 der ausgecheckten Build-Kopie gesetzt; das Repository enthält keine Identität.
-Die exportierte IPA wird nochmals entpackt, auf Signatur, Version, Entitlements
-und eingebettetes Profil geprüft. Danach wird ihr SHA-256-Hash festgehalten.
+Die exportierte IPA wird nochmals entpackt und auf Signatur, Version, Entitlements,
+SDK und eingebettetes Profil geprüft. Danach wird ihr SHA-256-Hash festgehalten.
 
 Apples `altool` validiert die IPA vor dem einmaligen Upload. Ein gestarteter
 Upload wird im Manifest festgehalten und niemals still wiederholt. Danach wartet
@@ -214,7 +218,7 @@ Eine öffentliche App-Store-Veröffentlichung ist dafür nicht erforderlich.
 
 ```sh
 python3 -m unittest discover -s scripts/tests -v
-go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11 .github/workflows/ios-testflight.yml
+go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11 -ignore 'label "xcode-27" is unknown' .github/workflows/{ci,ios-testflight}.yml
 ```
 
 Die Tests prüfen insbesondere Release-/CI-Abbrüche, unveränderliche
@@ -228,3 +232,5 @@ Ein Linux-Test ersetzt keinen signierten macOS-Build oder Apple-Upload.
 - [GitHub: Apple-Zertifikat auf macOS-Runnern installieren](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)
 - [Flutter: iOS bauen und veröffentlichen](https://docs.flutter.dev/deployment/ios)
 - [Apple: TestFlight-Ablauf](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/)
+- [Apple: SDK-Mindestanforderungen für App Store Connect](https://developer.apple.com/app-store/submitting/)
+- [GitHub: Software auf dem Xcode-27-Runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)

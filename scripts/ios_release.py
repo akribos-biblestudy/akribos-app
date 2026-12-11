@@ -34,6 +34,7 @@ SOURCE = Path("release-source")
 ARTIFACTS = Path("build/testflight")
 MANIFEST = ARTIFACTS / "release.json"
 ENCRYPTION_ATTESTATION = Path("scripts/ios-encryption-attestation.json")
+MINIMUM_IOS_SDK_MAJOR = 27
 CRYPTO_IMPORT = re.compile(
     r'''(?m)^\s*(?:import|export|part)\s+[rR]?["'][^"']*(?:crypt|encrypt|cipher|secure_storage|keychain|ssl|tls|ffi|security)[^"']*["']''',
     re.IGNORECASE,
@@ -446,6 +447,14 @@ def prepare_signing():
     print("Distribution identity and App Store profile validated in temporary keychain.")
 
 
+def ipa_sdk_name(info):
+    sdk = info.get("DTSDKName")
+    match = re.fullmatch(r"iphoneos(\d+)(?:\.\d+)+", sdk) if isinstance(sdk, str) else None
+    require(match and int(match[1]) >= MINIMUM_IOS_SDK_MAJOR,
+            f"IPA must be built with the iOS {MINIMUM_IOS_SDK_MAJOR} SDK or later.")
+    return sdk
+
+
 def build():
     data = checked_plan()
     directory = private_dir()
@@ -467,6 +476,7 @@ def build():
                 and info["CFBundleShortVersionString"] == data["version"]
                 and str(info["CFBundleVersion"]) == str(data["build"]),
                 "IPA identity/version differs from reserved release.")
+        sdk = ipa_sdk_name(info)
     exported = directory / "verified-ipa"
     run(["ditto", "-x", "-k", str(ipa), str(exported)])
     apps = list((exported / "Payload").glob("*.app"))
@@ -485,15 +495,16 @@ def build():
     dsym = SOURCE / "build/ios/archive/Runner.xcarchive/dSYMs"
     if dsym.is_dir():
         shutil.make_archive(str(ARTIFACTS / "dSYMs"), "zip", dsym)
-    data.update(ipa=ipa.name, sha256=hashlib.sha256(ipa.read_bytes()).hexdigest())
+    data.update(ipa=ipa.name, sha256=hashlib.sha256(ipa.read_bytes()).hexdigest(), iosSdk=sdk)
     write_manifest(data)
     (ARTIFACTS / (ipa.name + ".sha256")).write_text(data["sha256"] + "  " + ipa.name + "\n")
     print("Verified IPA SHA-256: " + data["sha256"])
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
             stream.write(f"Signed IPA **{data['version']} ({data['build']})**, source `{data['sourceCommit']}`.\n\n"
+                         f"SDK: `{sdk}`\n\n"
                          f"SHA-256: `{data['sha256']}`\n\n")
-    print("Signed IPA version, entitlements and checksum verified.")
+    print(f"Signed IPA version, SDK ({sdk}), entitlements and checksum verified.")
 
 
 def find_processed_build(api, data, timeout=35 * 60):

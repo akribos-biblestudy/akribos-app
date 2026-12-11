@@ -47,7 +47,7 @@ jobs:
   release:
     needs: preflight
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.verify_build != '' && 'ubuntu-24.04' || 'macos-15' }}
+    runs-on: ${{ inputs.verify_build != '' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 150
     environment: ios-testflight
     permissions:
@@ -58,7 +58,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.release_tag }}
       ENCRYPTION_EXEMPT: ${{ inputs.encryption_exempt }}
       VERIFY_BUILD: ${{ inputs.verify_build }}
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       CI: 'true'
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
     defaults:
@@ -85,6 +85,9 @@ jobs:
         working-directory: release-source
         run: |
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          # The runner defaults to OpenSSL 4. Keep the known PKCS#12 conversion path.
+          printf '%s\n' /opt/homebrew/opt/openssl@3/bin >> "$GITHUB_PATH"
           flutter pub get --enforce-lockfile
       - name: Read Apple builds and permanently reserve a new iOS build number
         id: identity

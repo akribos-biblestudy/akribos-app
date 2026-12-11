@@ -230,6 +230,9 @@ navigation guards and the retained Reader; failed saves block launching. Dispose
 outstanding check deadlines. No forced update, background installation or push permission.
 CI includes Android policy tests and an unsigned iOS simulator build plus native XCTest;
 that does not establish Store/device acceptance or authorize publication.
+iOS CI and TestFlight use the same pinned Xcode 27 toolchain on GitHub's `xcode-27` runner.
+The signed IPA must report an iOS SDK of at least 27 before upload. The app still
+targets iOS 15.
 Flutter CI cancels superseded runs per event/ref; reruns use a separate run-ID group so
 an older exact-commit verification cannot cancel current main CI. TestFlight preflight
 may retry one cancelled older source push CI after validating release identity; actual
