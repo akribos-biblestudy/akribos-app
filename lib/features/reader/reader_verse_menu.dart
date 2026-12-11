@@ -281,7 +281,10 @@ class _ReaderVerseMenuState extends State<ReaderVerseMenu> {
         ListTile(
           minTileHeight: largeWindow ? 72 : 56,
           leading: CircleAvatar(
-            backgroundColor: verseColor(asString(style['color'])),
+            backgroundColor: verseHighlightSwatch(
+              context,
+              asString(style['color']),
+            ),
             radius: largeWindow ? 16 : 14,
           ),
           title: Text(

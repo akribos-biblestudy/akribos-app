@@ -175,7 +175,10 @@ Offer whole-verse marking only; there is no word/partial-marking creation entry 
 Existing partial highlights retain rendering and source-bound deletion without data migration.
 In monochrome E-Ink flow text, the next verse starts on a new line after the visible
 end-of-run highlight label. Color E-Ink draws stronger, opaque colored underlines
-with no trailing labels. E-Ink underlines and the temporary selection use gently
+with no trailing labels. In color E-Ink, both marking menus show the same
+opaque color as the underline. Increase HSI saturation and scale the result
+uniformly to preserve hue. Neutral colors remain achromatic. E-Ink underlines
+and the temporary selection use gently
 curved paint paths tied to the shaped glyph bounds. Their variation is stable per
 verse and wrapped line. Normal reading and both E-Ink variants use underlines for
 saved marks. The colored modes adjust lightness for contrast, preserve hue and keep

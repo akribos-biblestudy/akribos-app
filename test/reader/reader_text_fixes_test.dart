@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -171,10 +172,7 @@ void main() {
       first.map((sample) => sample.$1),
       isNot(second.map((sample) => sample.$1).toList()),
     );
-    expect(
-      first.map((sample) => sample.$2),
-      everyElement(lessThanOrEqualTo(80)),
-    );
+    expect(first.map((sample) => sample.$2).reduce(math.max), greaterThan(100));
     await stroke(2);
     await stroke(3);
   });

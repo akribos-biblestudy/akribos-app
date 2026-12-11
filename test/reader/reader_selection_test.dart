@@ -224,6 +224,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final api = SelectionApi(readerFixture()..['versePerLine'] = false);
+    final style = asMaps(api.data['highlightStyles']).single;
+    style['color'] = '#FFF1C6';
+    final initial = asMap(asMaps(api.data['columns']).first['initialChapter']);
+    asMaps(initial['highlights']).single['color'] = style['color'];
     addTearDown(api.dispose);
     await tester.pumpWidget(
       app(api, const ReaderScreen(path: '/Joh1'), eInk: true, eInkColor: true),
@@ -245,6 +249,33 @@ void main() {
     expect(
       tester.widget<ReaderHighlightPalette>(palette).activeStyleId,
       'yellow',
+    );
+    final swatch = find.descendant(
+      of: palette,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+      ),
+    );
+    final color =
+        (tester.widget<DecoratedBox>(swatch).decoration as BoxDecoration)
+            .color!;
+    final source = verseColor(asString(style['color']))!;
+    double yellowHue(Color color) => (color.g - color.b) / (color.r - color.b);
+    double hsiSaturation(Color color) =>
+        1 - color.b / ((color.r + color.g + color.b) / 3);
+    expect(yellowHue(color), closeTo(yellowHue(source), .01));
+    expect(hsiSaturation(color), greaterThan(hsiSaturation(source)));
+    final painter = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<VerseMarkerPainter>()
+        .first;
+    expect(
+      (Canvas canvas) => painter.paint(canvas, painter.paragraph()!.size),
+      paints..path(color: color),
     );
     expect(displayedText(), isNot(contains('(Markiert:')));
     await selectVerse(tester, 1, flow: true);

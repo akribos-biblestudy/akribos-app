@@ -87,7 +87,10 @@ class ReaderHighlightPalette extends StatelessWidget {
   }) {
     final colors = Theme.of(context).colorScheme;
     final color =
-        verseColor(asString(style['color']))?.withValues(alpha: 1) ??
+        verseHighlightSwatch(
+          context,
+          asString(style['color']),
+        )?.withValues(alpha: 1) ??
         colors.surface;
     return Container(
       width: size,

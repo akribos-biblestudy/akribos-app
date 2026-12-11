@@ -254,6 +254,38 @@ Color? verseColor(String value) {
   return Color(hex.length == 6 ? 0xff000000 | parsed : parsed);
 }
 
+Color? verseHighlightSwatch(BuildContext context, String value) {
+  final color = verseColor(value);
+  return color != null && AkribosThemeTokens.of(context).eInkColor
+      ? _colorEInkHighlight(color)
+      : color;
+}
+
+Color _colorEInkHighlight(Color color) {
+  final strongest = math.max(color.r, math.max(color.g, color.b));
+  final weakest = math.min(color.r, math.min(color.g, color.b));
+  final intensity = (color.r + color.g + color.b) / 3;
+  // Keep the slightly tinted catalogue grey neutral and legible on white.
+  if (strongest - weakest <= 8 / 255) {
+    final grey = (math.min(intensity, .46) * 255).round();
+    return Color.fromARGB(255, grey, grey, grey);
+  }
+  // Increase HSI saturation by scaling all channel distances from the mean.
+  // Fit the result to the display range with one RGB multiplier to preserve hue.
+  final saturation = 1 - weakest / intensity;
+  final target = math.max(.50, saturation * 1.45).clamp(0, 1);
+  final gain = target / saturation;
+  double saturated(double channel) => intensity + (channel - intensity) * gain;
+  final exposure = math.min(1.0, .84 / saturated(strongest));
+  int channel(double value) => (saturated(value) * exposure * 255).round();
+  return Color.fromARGB(
+    255,
+    channel(color.r),
+    channel(color.g),
+    channel(color.b),
+  );
+}
+
 /// One verse in a paragraph. Offsets for Strong words restart for every verse.
 class VersePassage {
   const VersePassage({
@@ -894,20 +926,20 @@ class VerseMarkerPainter extends CustomPainter {
   }
 
   Color _underlineColor(Color color) {
+    if (colorEInk) return _colorEInkHighlight(color);
     final hsl = HSLColor.fromColor(color.withValues(alpha: 1));
     final chroma =
         math.max(color.r, math.max(color.g, color.b)) -
         math.min(color.r, math.min(color.g, color.b));
     final lightness = darkBackground
         ? math.max(hsl.lightness, .63)
-        : math.min(hsl.lightness, colorEInk ? .46 : .54);
-    final boost = colorEInk ? 1.32 : 1.10;
+        : math.min(hsl.lightness, .54);
     // The catalogue's neutral grey (#E5E7EB) has a slight blue cast. Judge
     // neutrality by actual channel spread, which HSL saturation exaggerates
     // in very light colors. Darken pastels without magnifying that effect.
     final saturation = chroma <= 8 / 255
         ? 0.0
-        : ((chroma * boost) / (1 - (2 * lightness - 1).abs())).clamp(0.0, 1.0);
+        : ((chroma * 1.10) / (1 - (2 * lightness - 1).abs())).clamp(0.0, 1.0);
     return hsl.withLightness(lightness).withSaturation(saturation).toColor();
   }
 

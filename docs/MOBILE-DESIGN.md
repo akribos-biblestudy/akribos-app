@@ -141,7 +141,9 @@ erscheinen Markierungen als Unterstriche. Schwung und Neigung variieren je Vers 
 Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen beginnt der Strich an der Versnummer
 und reicht bis zum Versende. Bei ausgewählten Versen ist der Strich kurz gestrichelt.
 Er behält die gespeicherte Farbe oder bleibt bei einem unmarkierten Vers neutral.
-Den Markierungsnamen zeigt die Palette am Vers. Die Geräteauswahl bleibt lokal.
+Den Markierungsnamen zeigt die Palette am Vers. Im Farb-E-Ink-Modus verwenden
+Palette, Versmenü und Unterstrich dieselbe kräftigere Farbe. Die Geräteauswahl
+bleibt lokal.
 
 Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
 Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
