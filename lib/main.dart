@@ -325,7 +325,6 @@ class _AppShellState extends State<_AppShell>
     final active = _readerController.verseSelection.value != null;
     if (!mounted || active == _hasVerseSelection) return;
     setState(() => _hasVerseSelection = active);
-    if (!active && _activeBranch == 0) _setFocusedReading(false);
   }
 
   final _branchPaths = <int, String>{
@@ -1711,56 +1710,43 @@ class _AppShellState extends State<_AppShell>
                   absorbing: _offlineRechecking,
                   child: ExcludeSemantics(
                     excluding: _offlineRechecking,
-                    child: Column(
-                      children: [
-                        ReadingChrome(
-                          visible: !_focusedReading,
-                          child: TextButton.icon(
-                            onPressed: _start,
-                            icon: const Icon(Icons.wifi),
-                            label: const Text('Online erneut verbinden'),
-                          ),
-                        ),
-                        Expanded(
-                          child: OfflineReaderScreen(
-                            packages: _offlinePackages!,
-                            catalog: _offlineCatalog,
-                            focusedReading: _focusedReading,
-                            onReadingFocusChanged: _setFocusedReading,
-                            eInk: widget.eInk,
-                            initialResourceId:
-                                _offlinePosition?['resourceId'] as String?,
-                            initialReference:
-                                _offlinePosition?['reference'] is Map
-                                ? asMap(_offlinePosition!['reference'])
-                                : null,
-                            fontScale: _offlineFontScale,
-                            versePerLine: _offlineVersePerLine,
-                            onPositionChanged: (resource, reference) {
-                              final store = _offlinePositionStore;
-                              if (store == null) return;
-                              _offlinePosition = {
-                                'resourceId': resource,
-                                'reference': Map.of(reference),
-                              };
-                              _offlinePositionDraft = (
-                                resource,
-                                Map.of(reference),
-                              );
-                              final task = _saveOfflinePosition();
-                              task.catchError((Object error) {
-                                if (mounted) {
-                                  showError(
-                                    this.context,
-                                    'Die Offline-Lesestelle konnte nicht gespeichert werden: $error',
-                                  );
-                                }
-                              });
-                              _offlinePositionSaving = task;
-                            },
-                          ),
-                        ),
-                      ],
+                    child: OfflineReaderScreen(
+                      reconnectButton: TextButton.icon(
+                        onPressed: _start,
+                        icon: const Icon(Icons.wifi),
+                        label: const Text('Online erneut verbinden'),
+                      ),
+                      packages: _offlinePackages!,
+                      catalog: _offlineCatalog,
+                      focusedReading: _focusedReading,
+                      onReadingFocusChanged: _setFocusedReading,
+                      eInk: widget.eInk,
+                      initialResourceId:
+                          _offlinePosition?['resourceId'] as String?,
+                      initialReference: _offlinePosition?['reference'] is Map
+                          ? asMap(_offlinePosition!['reference'])
+                          : null,
+                      fontScale: _offlineFontScale,
+                      versePerLine: _offlineVersePerLine,
+                      onPositionChanged: (resource, reference) {
+                        final store = _offlinePositionStore;
+                        if (store == null) return;
+                        _offlinePosition = {
+                          'resourceId': resource,
+                          'reference': Map.of(reference),
+                        };
+                        _offlinePositionDraft = (resource, Map.of(reference));
+                        final task = _saveOfflinePosition();
+                        task.catchError((Object error) {
+                          if (mounted) {
+                            showError(
+                              this.context,
+                              'Die Offline-Lesestelle konnte nicht gespeichert werden: $error',
+                            );
+                          }
+                        });
+                        _offlinePositionSaving = task;
+                      },
                     ),
                   ),
                 ),
@@ -1788,6 +1774,7 @@ class _AppShellState extends State<_AppShell>
     }
     final user = asMap(widget.api.bootstrap['user']);
     final scheme = Theme.of(context).colorScheme;
+    final readerVisible = _ready && _activeBranch == 0;
     final readingTitle = ValueListenableBuilder(
       valueListenable: _readerController.readingLocation,
       builder: (context, location, _) {
@@ -1914,6 +1901,7 @@ class _AppShellState extends State<_AppShell>
         }
       },
       child: Scaffold(
+        extendBody: readerVisible && !_hasVerseSelection,
         body: Stack(
           key: _readingBody,
           fit: StackFit.expand,
@@ -1927,10 +1915,10 @@ class _AppShellState extends State<_AppShell>
                     removeTop: true,
                     child: SafeArea(
                       top: false,
-                      bottom: _focusedReading && !_hasVerseSelection,
+                      bottom: false,
                       child: Column(
                         children: [
-                          if (_ready)
+                          if (_ready && !readerVisible)
                             ReadingChrome(
                               visible: !_focusedReading,
                               child: const AppUpdateNotice(),
@@ -1963,39 +1951,48 @@ class _AppShellState extends State<_AppShell>
           child: ReadingChrome(
             visible: _ready && !_focusedReading,
             alignment: Alignment.bottomCenter,
+            maintainSize: readerVisible,
             child: ListenableBuilder(
               listenable: _readerController,
-              builder: (context, _) => FloatingNavigationBar(
-                selectedIndex: _selected,
-                onSelected: _select,
-                eInk: widget.eInk,
-                destinations: [
-                  const FloatingNavigationDestination(
-                    label: 'Lesen',
-                    icon: Icon(Icons.menu_book_outlined),
-                    selectedIcon: Icon(Icons.menu_book_rounded),
-                  ),
-                  const FloatingNavigationDestination(
-                    label: 'Suchen',
-                    icon: Icon(Icons.search_rounded),
-                  ),
-                  FloatingNavigationDestination(
-                    label: 'Tabs',
-                    semanticLabel:
-                        'Tabs, ${_readerController.tabCount} geöffnet',
-                    icon: _TabCountIcon(count: _readerController.tabCount),
-                  ),
-                  const FloatingNavigationDestination(
-                    label: 'Notizen',
-                    icon: Icon(Icons.edit_note_outlined),
-                    selectedIcon: Icon(Icons.edit_note_rounded),
-                  ),
-                  const FloatingNavigationDestination(
-                    label: 'Mehr',
-                    icon: Icon(Icons.more_horiz_rounded),
-                  ),
-                ],
-              ),
+              builder: (context, _) {
+                final navigation = FloatingNavigationBar(
+                  selectedIndex: _selected,
+                  onSelected: _select,
+                  eInk: widget.eInk,
+                  destinations: [
+                    const FloatingNavigationDestination(
+                      label: 'Lesen',
+                      icon: Icon(Icons.menu_book_outlined),
+                      selectedIcon: Icon(Icons.menu_book_rounded),
+                    ),
+                    const FloatingNavigationDestination(
+                      label: 'Suchen',
+                      icon: Icon(Icons.search_rounded),
+                    ),
+                    FloatingNavigationDestination(
+                      label: 'Tabs',
+                      semanticLabel:
+                          'Tabs, ${_readerController.tabCount} geöffnet',
+                      icon: _TabCountIcon(count: _readerController.tabCount),
+                    ),
+                    const FloatingNavigationDestination(
+                      label: 'Notizen',
+                      icon: Icon(Icons.edit_note_outlined),
+                      selectedIcon: Icon(Icons.edit_note_rounded),
+                    ),
+                    const FloatingNavigationDestination(
+                      label: 'Mehr',
+                      icon: Icon(Icons.more_horiz_rounded),
+                    ),
+                  ],
+                );
+                return readerVisible
+                    ? ColoredBox(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        child: navigation,
+                      )
+                    : navigation;
+              },
             ),
           ),
         ),

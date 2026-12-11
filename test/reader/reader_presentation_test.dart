@@ -6,6 +6,7 @@ import 'package:akribos_app/core/app_scope.dart';
 import 'package:akribos_app/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
+import 'package:akribos_app/features/reader/reading_scroll.dart';
 import 'package:akribos_app/features/reader/verse_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -62,7 +63,7 @@ void main() {
     expect(systemMode, [true]);
     final scroll = find.byType(CustomScrollView);
     final controller = tester.widget<CustomScrollView>(scroll).controller;
-    final menus = find.byTooltip('Tab-Einstellungen');
+    final menus = find.byTooltip('Tab-Einstellungen').hitTestable();
     expect(menus, findsOneWidget);
     expect(find.text('Suchen'), findsOneWidget);
 
@@ -73,7 +74,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(systemMode, [true]);
     expect(menus, findsNothing);
-    expect(find.text('Suchen'), findsNothing);
+    expect(find.text('Suchen').hitTestable(), findsNothing);
     expect(
       tester.widget<CustomScrollView>(scroll).controller,
       same(controller),
@@ -296,10 +297,14 @@ void main() {
       );
       final render = paragraph.paragraph!;
       expect(render.textAlign, TextAlign.justify);
-      final viewport = tester.getTopLeft(find.byType(CustomScrollView));
+      final toolbar = find.descendant(
+        of: find.byType(ReadingTopOverlay),
+        matching: find.byType(ReadingChrome),
+      );
+      final viewportTop = tester.getBottomLeft(toolbar).dy;
       expect(
         (render.localToGlobal(Offset(0, paragraph.passageTop(15))).dy -
-                viewport.dy)
+                viewportTop)
             .abs(),
         lessThan(2),
       );
@@ -330,7 +335,7 @@ void main() {
         (w) => w is VerseText && w.verseNumber == currentVerse,
       );
       expect(current, findsOneWidget);
-      expect((tester.getTopLeft(current).dy - viewport.dy).abs(), lessThan(5));
+      expect((tester.getTopLeft(current).dy - viewportTop).abs(), lessThan(5));
       expect((await api.localStore.read())?['path'], moved?['path']);
       await changePresentation('Fließtext');
       await tester.pumpWidget(const SizedBox.shrink());

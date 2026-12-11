@@ -150,8 +150,10 @@ Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
 die obere Menüleiste nach oben und die untere nach unten. Beide verblassen auch
 im E-Ink-Modus. Im Online-Reader gleitet die grüne Werk- und Stellenangabe aus der
 Reader-Zeile nach links oben auf die Höhe des Logos. Die Kopfleiste bleibt gleich
-hoch. Ein Tipp auf die Stellenangabe blendet die Menüs ein. Bei reduzierter
-Bewegung in den Systemeinstellungen wechseln die Leisten sofort.
+hoch. Die Leisten überlagern den Text. Beim Ein- und Ausblenden bleibt die
+Textposition gleich. Ein Tipp auf die Stellenangabe blendet die Menüs ein. Nach
+Schließen der Versauswahl gilt der vorherige Lesemodus. Bei reduzierter Bewegung
+in den Systemeinstellungen wechseln die Leisten sofort.
 
 
 Beim Scrollen lädt der Online-Reader die angrenzenden Kapitel in beide Richtungen

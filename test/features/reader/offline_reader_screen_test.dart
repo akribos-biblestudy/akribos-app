@@ -57,6 +57,41 @@ Map<String, dynamic> package(
 };
 
 void main() {
+  testWidgets('offline reading focus reveals text at the same position', (
+    tester,
+  ) async {
+    final packages = [
+      package('Bibel', 'bible', [chapter(43, 3, verses: 60)]),
+    ];
+    var focused = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (_, setState) => OfflineReaderScreen(
+            packages: packages,
+            eInk: false,
+            focusedReading: focused,
+            onReadingFocusChanged: (value) => setState(() => focused = value),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final viewport = find.byType(CustomScrollView);
+    final paragraph = find.byType(VerseText).first;
+    final scroll = tester.widget<CustomScrollView>(viewport).controller!;
+    double origin() => tester.getTopLeft(paragraph).dy + scroll.offset;
+    final normal = origin();
+    await tester.drag(viewport, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(focused, isTrue);
+    expect(origin(), closeTo(normal, 1));
+    await tester.tap(find.text('Buch und Kapitel · Joh3').hitTestable());
+    await tester.pumpAndSettle();
+    expect(focused, isFalse);
+    expect(origin(), closeTo(normal, 1));
+  });
+
   testWidgets('offline poetry ignores source line breaks before explicit br', (
     tester,
   ) async {

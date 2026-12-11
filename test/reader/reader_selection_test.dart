@@ -444,6 +444,38 @@ void main() {
     },
   );
 
+  testWidgets('closing the verse bar restores the previous reading focus', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final api = SelectionApi(readerFixture());
+    addTearDown(api.dispose);
+    await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+    await tester.pumpAndSettle();
+
+    final viewport = find.byType(CustomScrollView).hitTestable().first;
+    final navigation = find.byType(FloatingNavigationBar);
+    final location = find.byTooltip('Lesemenüs einblenden');
+    await tester.drag(viewport, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(location, findsOneWidget);
+    await selectVerse(tester, 5, longPress: true);
+    expect(find.byType(ReaderVerseActionBar), findsOneWidget);
+    await tester.tap(find.byTooltip('Auswahl aufheben'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderVerseActionBar), findsNothing);
+    expect(location, findsOneWidget);
+    expect(navigation.hitTestable(), findsNothing);
+    await tester.tap(location);
+    await tester.pumpAndSettle();
+    expect(navigation, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the wider strip preserves its order and position when marking', (
     tester,
   ) async {

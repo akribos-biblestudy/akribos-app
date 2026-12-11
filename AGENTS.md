@@ -192,8 +192,9 @@ lists all selected references and contains the close control. Below it the marki
 styles scroll in their configured order. The outer insets clear rounded display
 corners. The selected style's name appears next to its swatch. Tapping the swatch
 clears an existing whole-verse mark. The last row offers
-collections, notes and sharing. Clearing the selection or pressing Back restores
-navigation in the shell. The Reader owns selection, data and mutations; the shell
+collections, notes and sharing. Clearing the selection or pressing Back returns to
+the previous reading mode. Scroll gestures while the selection is open keep that mode.
+The Reader owns selection, data and mutations; the shell
 only hosts its published menu. The separate verse menu retains source-bound
 actions. Preserve ordinary Strong-word lookups. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
@@ -333,8 +334,9 @@ Platz neben der Kamera. Die Kopfleiste behält dabei ihre Höhe.
 Ein Tipp auf die Stellenangabe blendet die Lesemenüs wieder ein. Die Positionsmeldung
 an die Kopfleiste bleibt von Speicherablauf und übriger Navigation getrennt.
 Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.
-Der Scrollcontroller des Readers bleibt eingebunden. Die Animation gilt auch für
-E-Ink und berücksichtigt die Systemeinstellung für reduzierte Bewegung.
+Die Leisten überlagern den unveränderten Textausschnitt. Feste Scrollränder halten
+Kapitelanfang und -ende bei sichtbaren Leisten erreichbar. Der Scrollcontroller bleibt
+beim Wechsel eingebunden. Das gilt auch offline und bei reduzierter Bewegung.
 
 In reader bottom sheets, a downward gesture at the top scroll boundary drives the same
 route animation as the native sheet handle. Keep the content at its scroll boundary
