@@ -180,12 +180,12 @@ opaque color as the underline. Increase HSI saturation and scale the result
 uniformly to preserve hue. Neutral colors remain achromatic. E-Ink underlines
 and the temporary selection use gently
 curved paint paths tied to the shaped glyph bounds. Their variation is stable per
-verse and wrapped line. Normal reading and both E-Ink variants use underlines for
-saved marks. The colored modes adjust lightness for contrast, preserve hue and keep
-neutral swatches, including catalogue grey, achromatic. Selected verses use short
-dashes from the verse number to the end. A saved mark keeps its color while selected,
-and an unmarked verse uses neutral dashes.
-Existing word-range colors are painted on their segment of the same stroke.
+verse and wrapped line. Normal reading paints translucent hand-drawn marker
+bands behind the glyphs. Both E-Ink variants and the system high-contrast mode
+use underlines. Selected verses use short dashes from the verse number to the
+end. On normal displays the saved band stays visible above neutral dashes. With
+underlines, saved colors follow their range along the dashed stroke. An unmarked
+verse uses neutral dashes.
 A selection replaces the app's bottom navigation with an inset verse menu that
 reserves body space and stays usable after the verse leaves the viewport. The heading
 lists all selected references and contains the close control. Below it the marking

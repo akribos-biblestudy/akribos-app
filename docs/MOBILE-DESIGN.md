@@ -136,11 +136,11 @@ Akribos-Oberfläche stammen; tatsächliche Prüfstände stehen separat in VALIDA
 
 Der E-Ink-Modus bietet Schwarzweiß und Farb-E-Ink. Beide Varianten verwenden
 weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
-Farb-E-Ink ergänzt kontrastreiche Akzente und farbige Tabgruppen. In allen Lesemodi
-erscheinen Markierungen als Unterstriche. Schwung und Neigung variieren je Vers und
-Zeile. Neutrale Grautöne bleiben grau. Beim Auswählen beginnt der Strich an der Versnummer
-und reicht bis zum Versende. Bei ausgewählten Versen ist der Strich kurz gestrichelt.
-Er behält die gespeicherte Farbe oder bleibt bei einem unmarkierten Vers neutral.
+Farb-E-Ink ergänzt kontrastreiche Akzente und farbige Tabgruppen. E-Ink zeichnet
+Markierungen als Unterstriche. Im normalen Lesemodus liegt ein halbtransparenter
+Textmarkerstrich hinter jeder markierten Zeile. Schwung und Neigung variieren je
+Vers und Zeile. Beim Auswählen kennzeichnen kurze Striche den Vers von der
+Nummer bis zum Ende. Die Farbfläche bleibt während der Auswahl sichtbar.
 Den Markierungsnamen zeigt die Palette am Vers. Im Farb-E-Ink-Modus verwenden
 Palette, Versmenü und Unterstrich dieselbe kräftigere Farbe. Die Geräteauswahl
 bleibt lokal.

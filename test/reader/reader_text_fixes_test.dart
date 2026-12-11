@@ -179,7 +179,9 @@ void main() {
 
   for (final colorEInk in [false, true]) {
     testWidgets(
-      'one full-width dashed stroke shows the selection (E-Ink $colorEInk)',
+      colorEInk
+          ? 'color E-Ink shows the selection with one full-width dashed stroke'
+          : 'phone selection keeps the marker band behind the text',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -220,6 +222,7 @@ void main() {
               .map((w) => w.painter)
               .whereType<VerseMarkerPainter>()
               .single;
+          expect(painter.filledMarks, !colorEInk);
           final line = painter
               .rectangles(
                 selected
@@ -273,21 +276,31 @@ void main() {
         expect(active.line.right, closeTo(resting.line.right, 1));
         final start = (resting.line.left + resting.line.width * .3).ceil();
         final end = (resting.line.right - resting.line.width * .3).floor();
-        var markedColumns = 0;
-        var gaps = 0;
-        for (var x = start; x < end; x++) {
-          final before = resting.columns[x];
-          final after = active.columns[x];
-          expect(before.first, greaterThan(resting.line.center.dy));
-          if (after.isEmpty) {
-            gaps++;
-          } else {
-            expect(after.length, after.last - after.first + 1);
-            markedColumns++;
+        if (colorEInk) {
+          var markedColumns = 0;
+          var gaps = 0;
+          for (var x = start; x < end; x++) {
+            final before = resting.columns[x];
+            final after = active.columns[x];
+            expect(before.first, greaterThan(resting.line.center.dy));
+            if (after.isEmpty) {
+              gaps++;
+            } else {
+              expect(after.length, after.last - after.first + 1);
+              markedColumns++;
+            }
+          }
+          expect(markedColumns, greaterThan(10));
+          expect(gaps, greaterThan(10));
+        } else {
+          final center = resting.line.center.dy.round();
+          for (var x = start; x < end; x++) {
+            final band = resting.columns[x];
+            expect(band, contains(center));
+            expect(band.length, greaterThan(resting.line.height * .6));
+            expect(active.columns[x], containsAll(band));
           }
         }
-        expect(markedColumns, greaterThan(10));
-        expect(gaps, greaterThan(10));
         final pending = await paintMark(true, marked: false);
         final sample = pending.columns.sublist(start, end);
         expect(
