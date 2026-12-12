@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
-import 'browser_url.dart' if (dart.library.js_interop) 'browser_url_web.dart';
+import 'browser.dart' if (dart.library.js_interop) 'browser_web.dart';
 import 'marking.dart';
 import 'plan_model.dart';
 import 'plans.dart';

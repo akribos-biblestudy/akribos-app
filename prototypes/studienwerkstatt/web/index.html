@@ -41,6 +41,28 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // The local phone preview uses LAN HTTP, where the asynchronous Clipboard API is unavailable.
+    window.copyStudyTemplate = function (value) {
+      const field = document.createElement('textarea');
+      const focused = document.activeElement;
+      field.value = value;
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed;left:0;top:0;opacity:0';
+      document.body.appendChild(field);
+      try {
+        field.focus();
+        field.select();
+        field.setSelectionRange(0, value.length);
+        return document.execCommand('copy');
+      } catch {
+        return false;
+      } finally {
+        field.remove();
+        if (focused && focused.focus) focused.focus();
+      }
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

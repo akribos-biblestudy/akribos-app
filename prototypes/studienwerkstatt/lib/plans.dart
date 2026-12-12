@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'browser.dart' if (dart.library.js_interop) 'browser_web.dart';
 import 'books.dart';
 import 'plan_model.dart';
 
@@ -265,47 +266,57 @@ class _PlansState extends State<Plans> {
   Future<void> share(Plan p) async {
     final isWeb = {'http', 'https'}.contains(Uri.base.scheme);
     final uri = p.share(isWeb ? Uri.base : Uri.parse('akribos-probe://plan'));
+    var copyFailed = false;
     await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Planvorlage teilen'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Wer die Vorlage öffnet, startet mit eigenem Fortschritt und eigener Erinnerung.',
-              ),
-              const SizedBox(height: 12),
-              SelectableText(uri.toString()),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Schließen'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                await Clipboard.setData(ClipboardData(text: uri.toString()));
-                if (ctx.mounted) Navigator.pop(ctx);
-              } on PlatformException {
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Bitte den Vorlagenlink markieren und kopieren.',
-                      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, redraw) => AlertDialog(
+          title: const Text('Planvorlage teilen'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Wer die Vorlage öffnet, startet mit eigenem Fortschritt und eigener Erinnerung.',
+                ),
+                const SizedBox(height: 12),
+                SelectableText(uri.toString()),
+                if (copyFailed)
+                  Semantics(
+                    liveRegion: true,
+                    child: const Text(
+                      'Bitte den Vorlagenlink markieren und kopieren.',
                     ),
-                  );
-                }
-              }
-            },
-            child: const Text('Kopieren'),
+                  ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Schließen'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  if (useBrowserCopy) {
+                    if (!copyInBrowser(uri.toString())) {
+                      throw PlatformException(code: 'clipboard_unavailable');
+                    }
+                  } else {
+                    await Clipboard.setData(
+                      ClipboardData(text: uri.toString()),
+                    );
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx);
+                } on PlatformException {
+                  if (ctx.mounted) redraw(() => copyFailed = true);
+                }
+              },
+              child: const Text('Kopieren'),
+            ),
+          ],
+        ),
       ),
     );
   }
