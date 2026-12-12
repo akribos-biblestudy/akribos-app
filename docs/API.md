@@ -139,11 +139,25 @@ Dokumentänderungen benötigen unverändert die positive aktuelle `revision`. De
 serialisiert Speichern, erhält Konfliktentwürfe und wartet vor Navigation auf ausstehende
 Änderungen. Ein GET konsumiert keinen Anmelde- oder Einladungstoken.
 
-Die Reader-Mehrfachauswahl sendet Markierungs- und Sammlungsaktionen einzeln pro gewähltem
-Vers; in einer Übersetzung zusammen gedruckte Versblöcke werden für Sammlungen in ihre
+Bei Auszügen innerhalb eines Kapitels sendet die App eine einzelne Aktion `setHighlight` oder `removeHighlight`
+mit Quellübersetzung `resourceId` und den nullbasierten, inklusiven Wortgrenzen `startWord`
+und `endWord`. Bei einem Verswechsel im selben Kapitel kommt `endVerse` hinzu.
+Die erste Stelle bleibt in `reference`. Bei einem Kapitelwechsel sendet die App für
+angeschnittene Randverse je eine Aktion mit den Wortgrenzen des jeweiligen Verses.
+Vollständig erfasste Verse dazwischen behandelt sie wie eine Ganzversauswahl.
+Sammlungen und Notizen verwenden alle betroffenen Verse.
+
+Der Server liefert die sichtbaren Farben je Übersetzung. Ändert sich die Farbe
+in der Mitte eines Verses, können daraus drei getrennte Wortbereiche entstehen.
+Löscht der Nutzer die Mitte, bleibt diese nach dem erneuten Laden frei. Ein
+zusammengeführter Bereich von Wort 0 bis zum letzten Wort behält beim Umfärben
+und Löschen seine `resourceId` und beide Wortgrenzen.
+
+Bei neu ausgewählten ganzen Versen sendet die Mehrfachauswahl Markierungs- und Sammlungsaktionen einzeln.
+In einer Übersetzung zusammen gedruckte Versblöcke werden für Sammlungen in ihre
 einzelnen Versnummern zerlegt. Eine neue Sammlung liefert beim ersten `addToList` ihre ID, die für die weiteren Verse
 verwendet wird. Eine Notiz entsteht über `/notes` `create` mit `readerSidecar=1` und der ersten
-Stelle; weitere, auch nicht zusammenhängende Stellen folgen einzeln über `/notes/[id]`
+Stelle. Weitere Stellen der zusammenhängenden Auswahl folgen einzeln über `/notes/[id]`
 `addPassage` mit der jeweils bestätigten Revision. Bei einem Fehler stoppt die Folge ohne
 automatische Wiederholung; bestätigte Stellen und eine bereits angelegte Notiz bleiben erhalten.
 
@@ -213,10 +227,9 @@ APK-Build und Serverbereitstellung sind getrennte Schritte; das Buildskript füh
 und keine Store-Veröffentlichung aus. Die direkt installierbare Android-APK verwendet die
 bereits vorhandene lokale Android-Debug-Signatur mit geprüftem Fingerprint. Android-App-Links
 werden über Manifest und Domainzuordnung vorbereitet; Veröffentlichung und Geräteverifikation
-bleiben getrennte Prüfschritte. Vorerst wird nur Android veröffentlicht. iOS-Signierung und
-App-Links folgen nach Bestätigung der laufenden Apple-Organisationsanmeldung, siehe
-[RELEASE.md](RELEASE.md). Anmeldung per E-Mail-Code oder Passwort benötigt keine verifizierten
-App-Links.
+bleiben getrennte Prüfschritte. Die internen Store-Builds für Android und iOS verwenden
+`https://akribos.de` wie in [RELEASE.md](RELEASE.md) beschrieben. Die Anmeldung per
+E-Mail-Code oder Passwort benötigt keine verifizierten App-Links.
 
 
 ## Eingebetteter Dokumenteditor
@@ -246,3 +259,15 @@ Navigationsliste sofort und aktualisiert sie im Hintergrund. Die App lädt die
 Liste eines sichtbaren Werks ohne Cache beim Lesen vor. 401, 403 und 404
 verwerfen die gespeicherte Liste. Heruntergeladene Werke beziehen die verfügbaren
 Kapitel direkt aus ihrem Offline-Paket.
+
+## Neuigkeiten
+
+Ein unterstützender Server liefert im Bootstrap `unreadNews` als `null` oder
+`{id, title}`. Angemeldete Konten öffnen das native Archiv über „Mehr“ oder den
+Hinweis. Die Seite `/news` liefert `entries` mit `id, title, body, publishedAt, read`
+sowie `newsletterSubscribed`. Die Aktion `read` erhält die Beitrags-ID, die Aktion
+`subscription` den String `true` oder `false` im Feld `subscribed`. Der Lesestand und
+die E-Mail-Auswahl gehören zum Konto und werden nach bestätigten Änderungen neu geladen.
+Das Archiv blättert mit `?page=` über `pageNumber` und `pageCount`. Der Hinweis
+öffnet mit `?entry=` die Seite des ungelesenen Beitrags. Eingehende App-Links
+auf `/newsletter/unsubscribe` öffnen die öffentliche Bestätigung im Browser.

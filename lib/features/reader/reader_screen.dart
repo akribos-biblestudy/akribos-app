@@ -20,8 +20,9 @@ import 'reader_lexicon_sheet.dart';
 import 'reader_group_badge.dart';
 import 'reader_verse_action_bar.dart';
 import 'reader_verse_selection.dart';
+import 'reader_word_selection.dart';
 import 'reader_tab_card.dart';
-import 'reader_verse_menu.dart';
+import 'reader_collection_sheet.dart';
 import 'reader_state.dart';
 import 'verse_text.dart';
 import 'reader_local_store.dart';
@@ -31,11 +32,68 @@ import 'reader_companion.dart';
 import 'reader_notes_companion.dart';
 import 'reader_tab_grid.dart';
 import 'reading_scroll.dart';
+import 'reading_location_label.dart';
 
 class _SelectedVerse {
-  const _SelectedVerse(this.reference, this.chapter, this.cell);
+  _SelectedVerse(this.reference, this.chapter, this.cell);
   final Json reference, chapter, cell;
+  int get number => asInt(reference['verse']);
+  int get lastVerse => asInt(reference['verseEnd'], number);
+  late final int lastWord =
+      verseRuns(cell['segments'] as List? ?? const [])
+          .where((run) => run.wordIndex != null)
+          .lastOrNull
+          ?.wordIndex ??
+      0;
+
+  bool directlyBefore(_SelectedVerse next) {
+    final ref = next.reference;
+    if (reference['book'] == ref['book'] &&
+        reference['chapter'] == ref['chapter']) {
+      return lastVerse + 1 == next.number;
+    }
+    final navigation = asMap(asMap(chapter['navigation'])['next']);
+    if (navigation['book'] != ref['book'] ||
+        navigation['chapter'] != ref['chapter'] ||
+        next.number != 1) {
+      return false;
+    }
+    final rows = asMaps(asMap(chapter['chapter'])['rows']);
+    return rows.isNotEmpty &&
+        asInt(asMap((rows.last['cells'] as List?)?.firstOrNull)['verse']) ==
+            number;
+  }
+
+  // The highlight API cannot span chapters. Save only the two clipped ends
+  // as translation-specific marks, and keep complete rows as ordinary verses.
+  ReaderWordRange? clippedEnd(ReaderWordRange? words) {
+    if (words == null || !words.spansChapters) return null;
+    final start = words.sameChapter(reference) && words.first.verse == number
+        ? words.first.index
+        : 0;
+    final end = words.endsIn(reference) && words.last.verse == number
+        ? words.last.index
+        : lastWord;
+    return start == 0 && end == lastWord
+        ? null
+        : ReaderWordRange.between(reference, start, reference, end);
+  }
 }
+
+// A mark's priority depends on the number of words across its full range,
+// even when only one of its verses is in the current paragraph.
+int _markedWordCount(ReaderWordRange range, Iterable<_SelectedVerse> rows) {
+  var count = range.last.index - range.first.index + 1;
+  if (range.first.verse == range.last.verse) return count;
+  for (final row in rows) {
+    if (row.number >= range.first.verse && row.number < range.last.verse) {
+      count += row.lastWord + 1;
+    }
+  }
+  return count;
+}
+
+typedef _HighlightBand = ({Json item, int start, int end});
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({
@@ -45,11 +103,13 @@ class ReaderScreen extends StatefulWidget {
     this.active = true,
     this.focusedReading = false,
     this.onReadingFocusChanged,
+    this.readingPlanStrip,
     this.localStore,
   });
   final String path;
   final ReaderController? controller;
   final bool active, focusedReading;
+  final Widget? readingPlanStrip;
   final ValueChanged<bool>? onReadingFocusChanged;
   final ReaderLocalStore? localStore;
   @override
@@ -197,6 +257,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       active: widget.active,
       focusedReading: widget.focusedReading,
       onReadingFocusChanged: widget.onReadingFocusChanged,
+      readingPlanStrip: widget.readingPlanStrip,
     );
   }
 }
@@ -210,11 +271,13 @@ class _ReaderView extends StatefulWidget {
     required this.active,
     required this.focusedReading,
     this.onReadingFocusChanged,
+    this.readingPlanStrip,
   });
   final Json data;
   final ReaderLocalStore store;
   final ReaderController? controller;
   final bool active, focusedReading;
+  final Widget? readingPlanStrip;
   final ValueChanged<bool>? onReadingFocusChanged;
   @override
   State<_ReaderView> createState() => _ReaderViewState();
@@ -239,6 +302,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   final _activations = <Json>[];
   final _pageControllers = <String, PageController>{};
   final _selectedVerses = <String, _SelectedVerse>{};
+  ReaderWordRange? _wordRange;
   String? _selectionTab;
   Future<bool>? _switching;
   bool _activationInFlight = false;
@@ -311,6 +375,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     if (oldWidget.active != widget.active) {
       if (!widget.active) {
         _selectedVerses.clear();
+        _wordRange = null;
         _selectionTab = null;
       }
       _scope?.setNavigationGuard(this, widget.active ? _flush : null);
@@ -402,6 +467,29 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       this,
       showTabs: _showTabs,
       flush: _flush,
+      openReadingPlan: (reference) async {
+        final tiles = asMaps(_workspace['tiles']);
+        final tile =
+            tiles.where((tile) => tile['id'] == _mobileTile).firstOrNull ??
+            tiles.firstOrNull;
+        final tab = tile == null ? null : _shownTab(tile);
+        final bible = asMaps(_data['readerResources']).any(
+          (resource) =>
+              resource['id'] == tab?['resourceId'] &&
+              resource['kind'] == 'bible',
+        );
+        if (bible && tile != null && tab != null) {
+          await _mutate('setTabReference', {
+            'tileId': tile['id'],
+            'tabId': tab['id'],
+            'reference': referenceLabel(reference),
+          });
+        } else {
+          await _mutate('openBibleReference', {
+            'reference': referenceLabel(reference),
+          });
+        }
+      },
       setVersePerLine: _setVersePerLine,
       setCompanion: _setCompanion,
     );
@@ -536,8 +624,18 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     unawaited(_flush());
   }
 
-  Future<void> _mutate(String action, Json fields) async {
-    if (_busy || !await _flush() || !mounted) return;
+  Future<void> _mutate(
+    String action,
+    Json fields, {
+    ReaderWordRange? words,
+  }) async {
+    if (_busy ||
+        !await _flush() ||
+        !mounted ||
+        _busy ||
+        words != null && words != _wordRange) {
+      return;
+    }
     _highlightGeneration++;
     setState(() => _busy = true);
     try {
@@ -558,7 +656,29 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
           mobileTile: response.data['tileId'] as String?,
         );
       } else {
+        if (words != null) {
+          setState(() {
+            _selectedVerses.clear();
+            _wordRange = null;
+            _selectionTab = null;
+          });
+        }
         await _reloadView(readerPath(_workspace, _state));
+        if (mounted && words != null) {
+          final tab = _shownTab(
+            asMaps(
+              _workspace['tiles'],
+            ).firstWhere((tile) => tile['id'] == _mobileTile, orElse: () => {}),
+          );
+          final key = '${tab['id']}:${tab['resourceId']}';
+          final initial = asMap(_columnsByTab[key]?['initialChapter']);
+          if (!words.sameChapter(asMap(initial['reference'])) &&
+              tab['resourceId'] == fields['resourceId']) {
+            await _panes[tab['id']]?.currentState?.refreshMarkChapters({
+              (words.book, words.chapter),
+            });
+          }
+        }
       }
     } catch (error) {
       if (mounted) showError(context, error);
@@ -602,6 +722,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     }
     setState(() {
       _selectedVerses.clear();
+      _wordRange = null;
       _selectionTab = null;
       _displayedTabs[tileId] = tabId;
       _mobileTile = tileId;
@@ -627,16 +748,50 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     if (_busy) return;
     final tabKey = '${tab['id']}:${tab['resourceId']}';
     final key = _verseKey(reference);
+    final verse = _SelectedVerse(reference, chapter, cell);
+    final sameTab = _selectionTab == tabKey;
+    final removing = sameTab && _selectedVerses.containsKey(key);
+    if (sameTab) {
+      final rows = _orderedSelection;
+      final allowed = removing
+          ? _selectedVerses[key] == rows.first ||
+                _selectedVerses[key] == rows.last
+          : rows.last.directlyBefore(verse) || verse.directlyBefore(rows.first);
+      if (_isExcerpt || !allowed) {
+        _dismissSelection();
+        return;
+      }
+    }
     setState(() {
-      if (_selectionTab != tabKey) _selectedVerses.clear();
-      _selectionTab = tabKey;
-      if (_selectedVerses.containsKey(key)) {
+      if (!sameTab) _selectedVerses.clear();
+      _wordRange = null;
+      if (removing) {
         _selectedVerses.remove(key);
       } else {
-        _selectedVerses[key] = _SelectedVerse(reference, chapter, cell);
+        _selectedVerses[key] = verse;
       }
-      if (_selectedVerses.isEmpty) _selectionTab = null;
+      _selectionTab = _selectedVerses.isEmpty ? null : tabKey;
     });
+  }
+
+  // An explicitly reopened word mark can cover complete verses. Keep its
+  // original coordinates for editing, but allow ordinary adjacent verse taps.
+  bool get _isExcerpt {
+    final words = _wordRange;
+    return words != null &&
+        (words.first.index != 0 ||
+            words.last.index != _orderedSelection.last.lastWord);
+  }
+
+  ReaderWordRange? get _visibleRange {
+    if (_wordRange != null || _selectedVerses.isEmpty) return _wordRange;
+    final rows = _orderedSelection;
+    return ReaderWordRange.between(
+      rows.first.reference,
+      0,
+      rows.last.reference,
+      rows.last.lastWord,
+    );
   }
 
   List<_SelectedVerse> get _orderedSelection {
@@ -650,6 +805,148 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       return 0;
     });
     return verses;
+  }
+
+  Iterable<({ReaderWordRange range, String style})> _wordMarks(
+    String tabKey,
+    String resource,
+    ReaderWordRange words,
+  ) sync* {
+    final chapter = _chapterCaches[tabKey]?.chapters
+        .where((c) => words.sameChapter(asMap(c['reference'])))
+        .firstOrNull;
+    if (chapter == null) return;
+    for (final mark in asMaps(chapter['highlights'])) {
+      final range = ReaderWordRange.fromMark(words.reference, mark, resource);
+      if (range != null) yield (range: range, style: asString(mark['styleId']));
+    }
+  }
+
+  void _dismissSelection() {
+    if (_busy || _selectionTab == null) return;
+    setState(() {
+      _selectedVerses.clear();
+      _wordRange = null;
+      _selectionTab = null;
+    });
+  }
+
+  String get _selectionTitle {
+    final label = verseSelectionLabel(
+      _selectedVerses.values.map((v) => v.reference),
+    );
+    return _isExcerpt ? '$label (Auszug)' : label;
+  }
+
+  // Prefer the narrowest mark under this display word. Count actual words,
+  // since an excerpt across two verses can be shorter than one in a single row.
+  ReaderWordRange? _savedMarkAt(Json tab, ReaderWordRange point) {
+    final resource = asString(tab['resourceId']);
+    final key = '${tab['id']}:$resource';
+    ReaderWordRange? closest;
+    int? fewest;
+    for (final mark in _wordMarks(key, resource, point)) {
+      final range = mark.range;
+      if (!range.contains(point.first)) continue;
+      final rows = _rowsForRange(key, range);
+      if (rows == null) continue;
+      final count = _markedWordCount(range, rows);
+      if (fewest == null || count < fewest) {
+        closest = range;
+        fewest = count;
+      }
+    }
+    // A repeat hold on an already open mark should isolate the touched word.
+    if (_selectionTab == key && _wordRange?.sameBounds(closest) == true) {
+      return null;
+    }
+    return closest;
+  }
+
+  List<_SelectedVerse>? _rowsForRange(String key, ReaderWordRange words) {
+    final verses = <_SelectedVerse>[];
+    for (final chapter in _chapterCaches[key]?.chapters ?? const <Json>[]) {
+      final location = asMap(chapter['reference']);
+      if (!words.includesChapter(location)) continue;
+      for (final row in asMaps(asMap(chapter['chapter'])['rows'])) {
+        final cell = asMap((row['cells'] as List?)?.firstOrNull);
+        final ref = <String, dynamic>{
+          'book': location['book'],
+          'chapter': location['chapter'],
+          'verse': cell['verse'],
+          if (cell['verseEnd'] != null) 'verseEnd': cell['verseEnd'],
+        };
+        if (!words.includesVerse(ref)) continue;
+        final verse = _SelectedVerse(ref, chapter, cell);
+        if (verses.isNotEmpty && !verses.last.directlyBefore(verse)) {
+          return null;
+        }
+        verses.add(verse);
+      }
+    }
+    if (verses.isEmpty ||
+        !words.sameChapter(verses.first.reference) ||
+        !words.endsIn(verses.last.reference) ||
+        verses.first.number != words.first.verse ||
+        verses.last.number != words.last.verse ||
+        words.first.index < 0 ||
+        words.first.index > verses.first.lastWord ||
+        words.last.index < 0 ||
+        words.last.index > verses.last.lastWord) {
+      return null;
+    }
+    return verses;
+  }
+
+  // The range describes the text to highlight/share. The selected rows provide
+  // the actual source verses for adding to collections and attaching notes.
+  void _selectWords(
+    Json tab,
+    ReaderWordRange words, {
+    required bool reopening,
+  }) {
+    if (_busy || !widget.active) return;
+    final key = '${tab['id']}:${tab['resourceId']}';
+    final verses = _rowsForRange(key, words);
+    if (verses == null) return;
+    final allWords =
+        !reopening &&
+        words.first.index == 0 &&
+        words.last.index == verses.last.lastWord;
+    setState(() {
+      _selectedVerses.clear();
+      for (final verse in verses) {
+        _selectedVerses[_verseKey(verse.reference)] = verse;
+      }
+      _selectionTab = key;
+      _wordRange = allWords ? null : words;
+    });
+  }
+
+  void _finishRows(Iterable<String> completed) {
+    for (final key in completed) {
+      _selectedVerses.remove(key);
+    }
+    if (_selectedVerses.isEmpty) {
+      _wordRange = null;
+      _selectionTab = null;
+    } else if (_wordRange case final words?) {
+      // Multi-step operations stop at the first error. Retain the unconfirmed
+      // suffix for retry, including the original word boundary on its last row.
+      final rows = _orderedSelection;
+      final first = rows.first;
+      if (!words.sameChapter(first.reference) ||
+          first.number != words.first.verse) {
+        _wordRange = words.last.index == rows.last.lastWord
+            ? null
+            : ReaderWordRange.between(
+                first.reference,
+                0,
+                rows.last.reference,
+                words.last.index,
+              );
+      }
+    }
   }
 
   ReaderVerseSelection? _selectionFor(Json tab) {
@@ -666,6 +963,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       if (initial.isNotEmpty) chapterKey(asMap(initial['reference'])): initial,
     };
     final marks = <(Object?, Object?, Object?, bool), Json>{};
+    final words = _wordRange;
+    final resource = asString(tab['resourceId']);
     final wholeStyles = <Set<String>>[];
     for (final verse in _selectedVerses.values) {
       final reference = verse.reference;
@@ -674,6 +973,15 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       final end = asInt(reference['verseEnd'], start);
       final styles = <String>{};
       wholeStyles.add(styles);
+      final clipped = verse.clippedEnd(words);
+      if (clipped != null) {
+        for (final mark in _wordMarks(tabKey, resource, clipped)) {
+          if (mark.range.sameBounds(clipped)) {
+            styles.add(mark.style);
+          }
+        }
+        continue;
+      }
       for (final mark in asMaps(chapter['highlights'])) {
         final source = mark['resourceId'];
         final first = asInt(mark['verse']);
@@ -691,38 +999,49 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       }
     }
     final firstStyle = wholeStyles.first.singleOrNull;
-    final activeStyle =
-        firstStyle != null &&
-            wholeStyles.every((styles) => styles.singleOrNull == firstStyle)
+    final activeStyle = words != null && !words.spansChapters
+        ? _wordMarks(
+            tabKey,
+            resource,
+            words,
+          ).where((m) => m.range.sameBounds(words)).firstOrNull?.style
+        : firstStyle != null &&
+              wholeStyles.every((styles) => styles.singleOrNull == firstStyle)
         ? firstStyle
         : null;
     final signedIn = _data['user'] != null;
     return ReaderVerseSelection(
-      reference: verseSelectionLabel(
-        _selectedVerses.values.map((verse) => verse.reference),
-      ),
+      reference: _selectionTitle,
+      wordRange: words != null,
       styles: asMaps(_data['highlightStyles']),
-      marks: marks.values.toList(),
+      marks: words == null ? marks.values.toList() : const [],
       activeStyleId: activeStyle,
       signedIn: signedIn,
       onChoose: _busy || !signedIn
           ? null
+          : words != null && !words.spansChapters
+          ? (id) => _mutate(
+              activeStyle == id ? 'removeHighlight' : 'setHighlight',
+              {
+                'reference': referenceLabel(words.reference),
+                ...words.fields(resource),
+                if (activeStyle != id) 'styleId': id,
+              },
+              words: words,
+            )
           : (id) => _applySelection(
               _orderedSelection,
               id == activeStyle ? 'removeHighlight' : 'highlight:$id',
               null,
               const {},
+              words: words,
+              resource: resource,
             ),
       onLogin: _busy || signedIn ? null : () => _scope!.open('/login'),
       onCollections: _busy || !signedIn ? null : _selectionLists,
       onNote: _busy ? null : () => _selectionNote(tab),
       onShare: _busy ? null : _shareSelection,
-      onDismiss: _busy
-          ? null
-          : () => setState(() {
-              _selectedVerses.clear();
-              _selectionTab = null;
-            }),
+      onDismiss: _busy ? null : _dismissSelection,
     );
   }
 
@@ -805,10 +1124,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     setState(() {
-      for (final key in completed) {
-        _selectedVerses.remove(key);
-      }
-      if (_selectedVerses.isEmpty) _selectionTab = null;
+      _finishRows(completed);
       _busy = false;
     });
     final destination = documentId == null
@@ -844,12 +1160,27 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
 
   Future<void> _shareSelection() async {
     final items = _orderedSelection;
-    final text = items
-        .map((item) {
-          final ref = referenceLabel(item.reference);
-          return '${versePlainText(item.cell['segments'] as List? ?? [])} ($ref)\n${_scope!.api.origin.resolve('/$ref')}';
-        })
-        .join('\n\n');
+    final words = _isExcerpt ? _wordRange : null;
+    final text = words == null || words.spansChapters
+        ? items
+              .map((item) {
+                final clipped = item.clippedEnd(words);
+                if (clipped != null) {
+                  return clipped.shareText(
+                    [item.cell],
+                    '${verseSelectionLabel([item.reference])} (Auszug)',
+                    _scope!.api.origin,
+                  );
+                }
+                final ref = referenceLabel(item.reference);
+                return '${versePlainText(item.cell['segments'] as List? ?? [])} ($ref)\n${_scope!.api.origin.resolve('/$ref')}';
+              })
+              .join('\n\n')
+        : words.shareText(
+            [for (final item in items) item.cell],
+            _selectionTitle,
+            _scope!.api.origin,
+          );
     await SharePlus.instance.share(
       ShareParams(text: text, sharePositionOrigin: _shareOrigin),
     );
@@ -889,17 +1220,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         ))
           asString(list['id']),
     };
-    final result = await showReaderVerseMenu(
+    final result = await showReaderCollectionSheet(
       context,
-      reference: '${verses.length} Verse',
-      text: '',
-      signedIn: true,
-      styles: const [],
-      highlights: const [],
+      reference: _selectionTitle,
       lists: lists,
       selectedLists: selectedLists,
-      initialPage: ReaderMenuPage.lists,
-      multiple: true,
+      multiple: verses.length > 1 || _verseNumbers(verses.single).length > 1,
     );
     if (!mounted || result == null) return;
     String? title;
@@ -916,14 +1242,17 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     List<_SelectedVerse> verses,
     String result,
     String? title,
-    Set<String> selectedLists,
-  ) async {
+    Set<String> selectedLists, {
+    ReaderWordRange? words,
+    String? resource,
+  }) async {
     final selectionTab = _selectionTab;
     if (_busy ||
         !await _flush() ||
         !mounted ||
         _busy ||
-        _selectionTab != selectionTab) {
+        _selectionTab != selectionTab ||
+        words != null && words != _wordRange) {
       return;
     }
     _highlightGeneration++;
@@ -942,6 +1271,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         (sum, verse) => sum + (collection ? _verseNumbers(verse).length : 1),
       );
       for (final verse in verses) {
+        final clipped = verse.clippedEnd(words);
         final numbers = collection
             ? _verseNumbers(verse)
             : [asInt(verse.reference['verse'])];
@@ -949,16 +1279,20 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
           final reference = referenceLabel(
             collection
                 ? {...verse.reference, 'verse': number, 'verseEnd': null}
-                : verse.reference,
+                : clipped?.reference ?? verse.reference,
           );
           String action;
           Json fields;
           if (result.startsWith('highlight:')) {
             action = 'setHighlight';
-            fields = {'reference': reference, 'styleId': result.substring(10)};
+            fields = {
+              'reference': reference,
+              ...?clipped?.fields(resource!),
+              'styleId': result.substring(10),
+            };
           } else if (result == 'removeHighlight') {
             action = 'removeHighlight';
-            fields = {'reference': reference};
+            fields = {'reference': reference, ...?clipped?.fields(resource!)};
           } else {
             final id = result == 'newList'
                 ? (createdList ?? '')
@@ -1008,10 +1342,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     if (!mounted) return;
     if (_selectionTab == selectionTab && (collection || failure != null)) {
       setState(() {
-        for (final key in completed) {
-          _selectedVerses.remove(key);
-        }
-        if (_selectedVerses.isEmpty) _selectionTab = null;
+        _finishRows(completed);
       });
     }
     Object? reloadFailure;
@@ -1369,97 +1700,6 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       });
     } else if (result['path'] is String) {
       await _scope!.open(asString(result['path']));
-    }
-  }
-
-  Future<void> _verseMenu(
-    Json tab,
-    Json chapter,
-    Json cell,
-    Json reference,
-  ) async {
-    final ref = referenceLabel(reference);
-    final plain = versePlainText(cell['segments'] as List? ?? []);
-    final existingHighlights = asMaps(chapter['highlights'])
-        .where(
-          (highlight) =>
-              asInt(reference['verse']) >= asInt(highlight['verse']) &&
-              asInt(reference['verse']) <=
-                  asInt(highlight['endVerse'], asInt(highlight['verse'])) &&
-              (highlight['resourceId'] == null ||
-                  highlight['resourceId'] == tab['resourceId']),
-        )
-        .toList();
-    final result = await showReaderVerseMenu(
-      context,
-      reference: ref,
-      text: plain,
-      signedIn: _data['user'] != null,
-      styles: asMaps(_data['highlightStyles']),
-      highlights: existingHighlights,
-      lists: asMaps(_data['lists']),
-      selectedLists: {
-        for (final entry in asMaps(chapter['markedVerses']))
-          if (entry['verse'] == reference['verse']) asString(entry['listId']),
-      },
-      canSelectVerse: true,
-    );
-    if (result == null || !mounted) return;
-    if (result == 'select') {
-      _toggleVerse(tab, chapter, cell, reference);
-    } else if (result == 'share') {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: '$plain ($ref)\n${_scope!.api.origin.resolve('/$ref')}',
-          sharePositionOrigin: _shareOrigin,
-        ),
-      );
-    } else if (result == 'login') {
-      await _scope!.open('/login');
-    } else if (result == 'note') {
-      await _scope!.open(
-        '/notes?reference=${Uri.encodeComponent(ref)}&bible=${Uri.encodeComponent(asString(tab['resourceId']))}',
-      );
-    } else if (result.startsWith('highlight:')) {
-      await _mutate('setHighlight', {
-        'reference': ref,
-        'styleId': result.substring(10),
-      });
-    } else if (result.startsWith('removeRange:')) {
-      final highlight = existingHighlights[int.parse(result.substring(12))];
-      await _mutate('removeHighlight', {
-        'reference': referenceLabel({
-          ...asMap(chapter['reference']),
-          'verse': highlight['verse'],
-        }),
-        if (asInt(highlight['endVerse']) > asInt(highlight['verse']))
-          'endVerse': highlight['endVerse'],
-        if (highlight['resourceId'] != null) ...{
-          'resourceId': highlight['resourceId'],
-          'startWord': highlight['startWord'],
-          'endWord': highlight['endWord'],
-        },
-      });
-    } else if (result == 'removeHighlight') {
-      await _mutate('removeHighlight', {'reference': ref});
-    } else if (result == 'newList') {
-      final title = await _ask('Neue Sammlung', hint: 'Name der Sammlung');
-      if (title != null && title.trim().isNotEmpty) {
-        await _mutate('addToList', {
-          'reference': ref,
-          'title': title,
-          'listId': '',
-        });
-      }
-    } else if (result.startsWith('list:')) {
-      final id = result.substring(5);
-      final marked = asMaps(chapter['markedVerses']).any(
-        (item) => item['listId'] == id && item['verse'] == reference['verse'],
-      );
-      await _mutate(marked ? 'removeFromList' : 'addToList', {
-        'reference': ref,
-        'listId': id,
-      });
     }
   }
 
@@ -2070,8 +2310,15 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                   focusedReading: !showHeader,
                   fontScale: asInt(_data['readerFontScale'], 100) / 100,
                   versePerLine: _versePerLine,
-                  selectionMode: selecting,
-                  selectedKeys: selecting ? _selectedVerses.keys.join('|') : '',
+                  selectionMode: selecting && !_isExcerpt,
+                  wordRange: selecting ? _visibleRange : null,
+                  savedMarkAt: (point) => _savedMarkAt(tab, point),
+                  onWords: (range, {required reopening}) =>
+                      _selectWords(tab, range, reopening: reopening),
+                  onDismissSelection: _dismissSelection,
+                  selectedKeys: selecting && !_isExcerpt
+                      ? _selectedVerses.keys.join('|')
+                      : '',
                   onReadingFocusChanged: (focused) {
                     if (widget.active && resource['kind'] == 'bible') {
                       widget.onReadingFocusChanged?.call(focused);
@@ -2080,8 +2327,6 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                   onPosition: (reference) => _position(tile, tab, reference),
                   onWord: (reference, word, position) =>
                       _word(tile, tab, reference, word, position),
-                  onVerse: (chapter, cell, reference) =>
-                      _verseMenu(tab, chapter, cell, reference),
                   onSelect: (chapter, cell, reference) =>
                       _toggleVerse(tab, chapter, cell, reference),
                   onReference: (reference) => _mutate('openBibleReference', {
@@ -2160,18 +2405,14 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                       );
                       final reference = referenceLabel(
                         asMap(currentTab['reference']),
+                        spaced: true,
                       );
-                      final label = Text(
+                      final label = ReadingLocationLabel(
                         key: ownsLocation
                             ? controller.readingLocationOrigin
                             : null,
-                        '${_resourceTitle(tab)} · $reference',
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                        title: _resourceTitle(tab),
+                        reference: reference,
                       );
                       if (!ownsLocation) return label;
                       return ValueListenableBuilder(
@@ -2282,6 +2523,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
               label: Text('Tabs (${_flatTabs(tiles).length})'),
             ),
           ),
+        if (widget.readingPlanStrip != null &&
+            widget.active &&
+            !widget.focusedReading &&
+            selectedResource['kind'] == 'bible' &&
+            selection == null)
+          widget.readingPlanStrip!,
         if (_busy) const LinearProgressIndicator(minHeight: 2),
         if (_saveError != null)
           Material(
@@ -2373,8 +2620,11 @@ class _ChapterPane extends StatefulWidget {
     required this.onPosition,
     required this.onReadingFocusChanged,
     required this.onWord,
-    required this.onVerse,
+    required this.onDismissSelection,
     required this.onSelect,
+    required this.savedMarkAt,
+    required this.onWords,
+    required this.wordRange,
     required this.onReference,
     required this.onReferenceText,
     required this.active,
@@ -2390,12 +2640,15 @@ class _ChapterPane extends StatefulWidget {
   final double fontScale;
   final bool active, versePerLine;
   final bool selectionMode;
+  final ReaderWordRange? wordRange;
+  final ReaderWordRange? Function(ReaderWordRange point) savedMarkAt;
+  final void Function(ReaderWordRange range, {required bool reopening}) onWords;
   final String selectedKeys;
   final void Function(Json) onPosition, onReference;
   final ValueChanged<bool> onReadingFocusChanged;
   final void Function(String) onReferenceText;
   final void Function(Json, Json, int) onWord;
-  final void Function(Json, Json, Json) onVerse;
+  final VoidCallback onDismissSelection;
   final void Function(Json, Json, Json) onSelect;
   @override
   State<_ChapterPane> createState() => _ChapterPaneState();
@@ -2817,25 +3070,91 @@ class _ChapterPaneState extends State<_ChapterPane> {
       return false;
     }
 
-    return [
+    final bands = [
       for (final item in items)
         if ((isWhole(item) ? cellEnd : verse) >= asInt(item['verse']) &&
             verse <= endOf(item) &&
             (item['resourceId'] == null ||
                 item['resourceId'] == widget.resource['id']))
-          {
-            'start': verse == item['verse'] ? asInt(item['startWord']) : 0,
-            'end': verse == endOf(item)
-                ? asInt(item['endWord'], 100000)
-                : 100000,
-            'color': item['color'],
-            'wholeVerse': isWhole(item),
-            'name': item['name'],
-            // Whole-verse selections are stored as one row per verse. Show
-            // the label only where a consecutive run of the same style ends.
-            'label': showHighlightLabels && !hasLaterVisibleVerse(item),
-          },
+          (
+            item: item,
+            start: verse == item['verse'] ? asInt(item['startWord']) : 0,
+            end: verse == endOf(item) ? asInt(item['endWord'], 100000) : 100000,
+          ),
     ];
+    return [
+      for (final band in _visibleBands(chapter, cell, bands))
+        {
+          'start': band.start,
+          'end': band.end,
+          'color': band.item['color'],
+          'name': band.item['name'],
+          // Label consecutive whole-verse records only at the end of the run.
+          'label': showHighlightLabels && !hasLaterVisibleVerse(band.item),
+        },
+    ];
+  }
+
+  // Older chapter payloads could contain a whole-verse color underneath
+  // several word colors. Resolve only overlapping bands when building text,
+  // never in the painter. Keep the originals intact for precise edit actions.
+  List<_HighlightBand> _visibleBands(
+    Json chapter,
+    Json cell,
+    List<_HighlightBand> bands,
+  ) {
+    if (bands.length < 2) return bands;
+    final ordered = [...bands]..sort((a, b) => a.start.compareTo(b.start));
+    var overlap = false;
+    for (var i = 1; i < ordered.length; i++) {
+      if (ordered[i - 1].end >= ordered[i].start) {
+        overlap = true;
+        break;
+      }
+    }
+    if (!overlap) return bands;
+
+    final ref = _verseReference(chapter, cell);
+    final words = _SelectedVerse(ref, chapter, cell).lastWord + 1;
+    final owners = List<Json?>.filled(words, null);
+    final widths = List<int?>.filled(words, null);
+    late final rows = asMaps(asMap(chapter['chapter'])['rows']).map((row) {
+      final source = _cell(row);
+      return _SelectedVerse(_verseReference(chapter, source), chapter, source);
+    }).toList();
+    for (final band in bands) {
+      final range = ReaderWordRange.fromMark(
+        ref,
+        band.item,
+        asString(widget.resource['id']),
+      );
+      final width = range == null
+          ? null
+          : _markedWordCount(
+              range,
+              range.first.verse == range.last.verse ? const [] : rows,
+            );
+      final limit = (band.end + 1).clamp(0, words);
+      for (var i = band.start.clamp(0, words); i < limit; i++) {
+        final current = widths[i];
+        if (owners[i] == null ||
+            width != null && (current == null || width < current)) {
+          owners[i] = band.item;
+          widths[i] = width;
+        }
+      }
+    }
+    final result = <_HighlightBand>[];
+    for (var start = 0; start < words;) {
+      final item = owners[start];
+      var end = start;
+      while (end + 1 < words && identical(owners[end + 1], item)) {
+        end++;
+      }
+      if (item != null) result.add((item: item, start: start, end: end));
+      start = end + 1;
+    }
+    return result;
   }
 
   VersePassage _passage(Json chapter, Json row) {
@@ -2845,7 +3164,7 @@ class _ChapterPaneState extends State<_ChapterPane> {
       number:
           '${cell['verse']}${cell['verseEnd'] == null ? '' : '–${cell['verseEnd']}'}',
       highlights: _highlights(chapter, cell),
-      onOpen: () => widget.onVerse(chapter, cell, reference),
+      onOpen: () => widget.onSelect(chapter, cell, reference),
       onWord: (word, position) => widget.onWord(reference, word, position),
       onSelect: () => widget.onSelect(chapter, cell, reference),
       selected: widget.selectedKeys
@@ -2888,6 +3207,17 @@ class _ChapterPaneState extends State<_ChapterPane> {
             onSelectVerse: first.onSelect,
             selected: first.selected,
             selectionMode: widget.selectionMode,
+            wordSelection: true,
+            onTextTap: (hit) {
+              final range = widget.wordRange;
+              if (hit != null && range != null) {
+                final ref = _paragraphReferences[id]![hit.passage];
+                if (range.containsAt(ref, hit.index)) {
+                  return;
+                }
+              }
+              widget.onDismissSelection();
+            },
             onWord: first.onWord,
             fontSize: 19 * widget.fontScale,
             highlights: first.highlights,
@@ -3134,7 +3464,23 @@ class _ChapterPaneState extends State<_ChapterPane> {
         );
         WidgetsBinding.instance.addPostFrameCallback((_) => align(reference));
       }
-      return _buildContent(context);
+      final content = _buildContent(context);
+      if (widget.resource['kind'] != 'bible') return content;
+      return ReaderWordSelector(
+        paragraphs: _paragraphKeys,
+        visible: _visible.keys,
+        references: _paragraphReferences,
+        scroll: _scroll,
+        topInset: _visibleTopInset,
+        enabled: widget.active,
+        onBlankTap: widget.selectionMode || widget.wordRange != null
+            ? widget.onDismissSelection
+            : null,
+        range: widget.wordRange,
+        savedMarkAt: widget.savedMarkAt,
+        onChange: widget.onWords,
+        child: content,
+      );
     },
   );
 
@@ -3255,7 +3601,9 @@ class _ChapterPaneState extends State<_ChapterPane> {
         Expanded(
           child: ReadingScroll(
             onFocusChanged: (value) {
-              if (widget.active && !widget.selectionMode) {
+              if (widget.active &&
+                  !widget.selectionMode &&
+                  widget.wordRange == null) {
                 widget.onReadingFocusChanged(value);
               }
             },

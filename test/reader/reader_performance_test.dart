@@ -481,7 +481,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(find.byType(PageView), const Offset(350, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Bibel 0 · Joh1'), findsOneWidget);
+      expect(find.text('Bibel 0 · Joh 1'), findsOneWidget);
       store.paused!.complete();
       await tester.pumpAndSettle();
       expect(await controller.flush(), isTrue);
@@ -523,7 +523,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.activeTitle, 'Bibel 1');
       expect(controller.tabCount, 2);
-      expect(find.text('Bibel 1 · Joh1'), findsOneWidget);
+      expect(find.text('Bibel 1 · Joh 1'), findsOneWidget);
       final requested = Uri.parse(restarted.pages.single).queryParameters;
       expect(requested['focus'], '2');
       expect(requested['workspaceDetached'], 'true');
@@ -612,7 +612,7 @@ void main() {
       store.paused = Completer<void>();
       await tester.drag(find.byType(PageView), const Offset(-350, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Bibel 1 · Joh1'), findsOneWidget);
+      expect(find.text('Bibel 1 · Joh 1'), findsOneWidget);
       expect(api.actions, isEmpty);
       expect(api.pages, hasLength(1));
       var flushed = false;
@@ -658,7 +658,7 @@ void main() {
       store.reject = true;
       await tester.drag(find.byType(PageView), const Offset(-350, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Bibel 1 · Joh1'), findsOneWidget);
+      expect(find.text('Bibel 1 · Joh 1'), findsOneWidget);
       expect(
         find.textContaining('auf diesem Gerät nicht gespeichert'),
         findsOneWidget,

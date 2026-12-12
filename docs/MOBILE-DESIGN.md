@@ -68,15 +68,29 @@ A–E nutzen die Web-Gruppenfarben aus `ReaderTabToolbar.svelte`: A `#b9683f`, B
 C `#60836d`, D `#776b91`, E `#9a6572`. Buchstaben ergänzen die Farben. Die Notizliste zeigt
 keine globale Tagwolke; Filter und Tagbearbeitung bleiben gezielt erreichbar.
 
-Langes Drücken wählt einen Vers. Weitere Berührungen fügen Verse hinzu oder
-entfernen sie aus der Auswahl. Das Versmenü nimmt den Platz der unteren Tabnavigation
-ein und bleibt beim Weiterlesen sichtbar. Die Überschrift zeigt alle ausgewählten
-Bibelstellen und trägt rechts das X. Die Farben lassen sich in der nächsten Zeile
-waagerecht wischen. Außen bleibt Platz für die gerundeten Displayecken. Der aktive Markierungsname scrollt direkt neben seiner Farbe mit.
-Ein erneuter Tipp auf diese Farbe entfernt die Markierung. Darunter stehen
-Sammlungen, Notiz und Teilen. Das X und die System-Zurück-Geste heben die Auswahl
-auf und holen die Tabnavigation zurück. Die Versnummer bietet im Versmenü zusätzlich einen
-zugänglichen Einstieg in die Auswahl. Notizen verknüpfen die gewählten Stellen einzeln.
+Ein Tipp auf die Versnummer wählt den ganzen Vers. Wer ein markiertes Wort
+gedrückt hält, wählt sofort die gespeicherte Markierung aus. Das gilt auch
+für Strong-Wörter und Auszüge über mehrere Verse. Bei Überlappungen gewinnt
+der Bereich mit den wenigsten Wörtern. Ohne passende Wortmarkierung wird
+der ganze Vers ausgewählt. Ein kurzer Strong-Tipp öffnet das Lexikon.
+
+Schon beim Halten erscheint die Auswahlfläche mit zwei Griffen. Wer einen
+Griff verschiebt oder direkt vom gedrückten Wort aus zieht, passt die Auswahl
+wortweise an. Erneutes langes Drücken in der aktiven Markierung wählt das
+einzelne Wort.
+
+Bei vollständig ausgewählten Versen ergänzt ein Tipp auf die Nummer oder auf
+ein Wort ohne Strong-Verknüpfung den unmittelbar benachbarten Vers. Das geht
+auch am Übergang zum nächsten Kapitel. Ein Tipp auf den ersten oder letzten
+gewählten Vers entfernt ihn. Ein Tipp auf einen weiter entfernten Vers oder
+mitten in einen gewählten Bereich hebt die Auswahl auf. Es bleiben keine Lücken.
+
+Die gemeinsame Leiste ersetzt die untere Navigation und bleibt beim Weiterlesen
+sichtbar. Sie zeigt die Stellenangabe, bei einem Ausschnitt mit „(Auszug)“,
+sowie die waagerecht verschiebbare Farbpalette, Sammlungen, Notiz und Teilen.
+Die aktive Farbe erneut anzutippen entfernt die entsprechende Markierung.
+Ein Tipp auf freien Platz oder eine Überschrift, das X und System-Zurück
+heben nur die Auswahl auf. Notizen verknüpfen die gewählten Stellen einzeln.
 Ein Fehler zeigt den bestätigten Teil und lässt die übrigen Stellen ausgewählt.
 
 ## Buch- und Kapitelauswahl
@@ -139,8 +153,8 @@ weiße Flächen, schwarzen Lesetext, klare Konturen und reduzierte Bewegung.
 Farb-E-Ink ergänzt kontrastreiche Akzente und farbige Tabgruppen. E-Ink zeichnet
 Markierungen als Unterstriche. Im normalen Lesemodus liegt ein halbtransparenter
 Textmarkerstrich hinter jeder markierten Zeile. Schwung und Neigung variieren je
-Vers und Zeile. Beim Auswählen kennzeichnen kurze Striche den Vers von der
-Nummer bis zum Ende. Die Farbfläche bleibt während der Auswahl sichtbar.
+Vers und Zeile. Die Auswahlfläche ist bei ganzen Versen und Auszügen gleich.
+Gespeicherte Markierungen bleiben durch die Auswahlfläche sichtbar.
 Den Markierungsnamen zeigt die Palette am Vers. Im Farb-E-Ink-Modus verwenden
 Palette, Versmenü und Unterstrich dieselbe kräftigere Farbe. Die Geräteauswahl
 bleibt lokal.
@@ -148,9 +162,13 @@ bleibt lokal.
 Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
 Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
 die obere Menüleiste nach oben und die untere nach unten. Beide verblassen auch
-im E-Ink-Modus. Im Online-Reader gleitet die grüne Werk- und Stellenangabe aus der
-Reader-Zeile nach links oben auf die Höhe des Logos. Die Kopfleiste bleibt gleich
-hoch. Die Leisten überlagern den Text. Beim Ein- und Ausblenden bleibt die
+im E-Ink-Modus. Bei sichtbaren Menüs steht zwischen Buchkürzel und Kapitel
+ein Leerzeichen, etwa „Elberfelder 1905 · Joh 3,16“.
+Im Online-Lesefokus ersetzt die grüne, laufend aktualisierte
+Stellenangabe das Logo. Sie zeigt den Buchnamen auf einer Zeile ausgeschrieben
+oder bei Platzmangel als Kürzel, jeweils mit Leerzeichen vor dem Kapitel.
+Die Kopfleiste bleibt gleich hoch. Die Leisten überlagern den Text. Beim Ein- und
+Ausblenden bleibt die
 Textposition gleich. Ein Tipp auf die Stellenangabe blendet die Menüs ein. Nach
 Schließen der Versauswahl gilt der vorherige Lesemodus. Bei reduzierter Bewegung
 in den Systemeinstellungen wechseln die Leisten sofort.

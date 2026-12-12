@@ -3,6 +3,7 @@ import 'package:akribos_app/features/reader/books.dart';
 import 'package:akribos_app/features/reader/reader_highlight_palette.dart';
 import 'package:akribos_app/features/reader/reader_screen.dart';
 import 'package:akribos_app/features/reader/reader_verse_action_bar.dart';
+import 'package:akribos_app/features/reader/reader_word_selection.dart';
 import 'package:akribos_app/features/reader/verse_text.dart';
 import 'package:akribos_app/main.dart';
 import 'package:akribos_app/widgets/floating_navigation.dart';
@@ -15,6 +16,7 @@ import 'native_reader_test.dart' show ReaderApi, app, readerFixture;
 class SelectionApi extends ReaderApi {
   SelectionApi(super.data, {this.failAt});
   final int? failAt;
+  final resolvedHighlights = <List<Json>>[];
   int writes = 0;
   static const documentId = '11111111-1111-4111-8111-111111111111';
 
@@ -43,21 +45,35 @@ class SelectionApi extends ReaderApi {
       );
     }
     if (action == 'setHighlight' || action == 'removeHighlight') {
-      final verse = int.parse(asString(fields['reference']).split(',').last);
+      final verse = int.parse(
+        asString(fields['reference']).split(',').last.split('-').first,
+      );
       final chapter = asMap(asMaps(data['columns']).first['initialChapter']);
-      final highlights = asMaps(chapter['highlights']);
-      final updated = highlights
-          .where((mark) => mark['verse'] != verse)
+      // A scripted chapter response models server-side splits and rejoining.
+      if (resolvedHighlights.isNotEmpty) {
+        chapter['highlights'] = resolvedHighlights.removeAt(0);
+        return const ApiResult(type: 'success', status: 200, data: {});
+      }
+      final target = <String, dynamic>{
+        'verse': verse,
+        'endVerse': fields['endVerse'] ?? verse,
+        if (fields['resourceId'] != null) ...{
+          'resourceId': fields['resourceId'],
+          'startWord': fields['startWord'],
+          'endWord': fields['endWord'],
+        },
+      };
+      final updated = asMaps(chapter['highlights'])
+          .where(
+            (mark) =>
+                mark['resourceId'] != fields['resourceId'] ||
+                target.entries.any((item) => mark[item.key] != item.value),
+          )
           .toList();
       if (action == 'setHighlight') {
         final style = asMaps(data['highlightStyles'])
             .firstWhere((item) => item['id'] == fields['styleId']);
-        updated.add({
-          ...style,
-          'styleId': style['id'],
-          'verse': verse,
-          'endVerse': verse,
-        });
+        updated.add({...style, 'styleId': style['id'], ...target});
       }
       chapter['highlights'] = updated;
     }
@@ -72,6 +88,63 @@ class SelectionApi extends ReaderApi {
       },
     );
   }
+}
+
+Offset glyph(WidgetTester tester, String word, int verse) =>
+    glyphRect(tester, word, verse).center;
+
+Rect glyphRect(WidgetTester tester, String word, int verse) {
+  for (final state in tester.stateList<VerseTextState>(
+    find.byType(VerseText),
+  )) {
+    final paragraph = state.paragraph!;
+    final text = paragraph.text.toPlainText(includeSemanticsLabels: false);
+    final number = RegExp('(?<![0-9])$verse\u00a0').firstMatch(text);
+    if (number == null) continue;
+    final start = text.indexOf(word, number.end);
+    if (start < 0) continue;
+    final box = paragraph
+        .getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: start + word.length),
+        )
+        .first;
+    return box.toRect().shift(paragraph.localToGlobal(Offset.zero));
+  }
+  throw StateError('Missing $word in verse $verse');
+}
+
+ReaderWordRange? range(WidgetTester tester) =>
+    tester.widget<ReaderWordSelector>(find.byType(ReaderWordSelector)).range;
+
+void expectSelection(
+  WidgetTester tester,
+  WordPoint first,
+  WordPoint last,
+  String title, {
+  bool excerpt = false,
+  bool fullWordMark = false,
+}) {
+  final bar = find.byType(ReaderVerseActionBar);
+  final selection = tester.widget<ReaderVerseActionBar>(bar).selection;
+  expect(selection.reference, title);
+  expect(find.descendant(of: bar, matching: find.text(title)), findsOneWidget);
+  expect(selection.wordRange, excerpt || fullWordMark);
+  expect(range(tester)?.first, first);
+  expect(range(tester)?.last, last);
+  for (final edge in ['word-leading', 'word-trailing']) {
+    expect(
+      find.byKey(ValueKey(edge)).hitTestable(),
+      findsOneWidget,
+      reason: edge,
+    );
+  }
+}
+
+void expectDeselected(WidgetTester tester) {
+  expect(range(tester), isNull);
+  expect(find.byType(ReaderVerseActionBar), findsNothing);
+  expect(find.byKey(const ValueKey('word-leading')), findsNothing);
+  expect(find.byKey(const ValueKey('word-trailing')), findsNothing);
 }
 
 Future<void> selectVerse(
@@ -107,23 +180,66 @@ Future<void> selectVerse(
 }
 
 void main() {
-  test('the selection title merges adjacent blocks and preserves gaps and chapters', () {
-    const references = [
-      {'book': 43, 'chapter': 1, 'verse': 2},
-      {'book': 19, 'chapter': 21, 'verse': 12},
-      {'book': 19, 'chapter': 21, 'verse': 9},
-      {'book': 19, 'chapter': 22, 'verse': 3},
-      {'book': 19, 'chapter': 21, 'verse': 8, 'verseEnd': 9},
-    ];
-    expect(
-      verseSelectionLabel(references),
-      'Psalm 21,8–9 und 12\nPsalm 22,3\nJohannes 1,2',
-    );
-  });
+  test(
+    'the selection title merges adjacent verse blocks and orders chapters',
+    () {
+      const references = [
+        {'book': 19, 'chapter': 22, 'verse': 1},
+        {'book': 19, 'chapter': 21, 'verse': 14},
+        {'book': 19, 'chapter': 21, 'verse': 13},
+        {'book': 19, 'chapter': 21, 'verse': 11, 'verseEnd': 12},
+      ];
+      expect(verseSelectionLabel(references), 'Psalm 21,11–14\nPsalm 22,1');
+    },
+  );
 
   for (final flow in [false, true]) {
+    for (final number in [true, false]) {
+      testWidgets(
+        '4 plus 5 selects one interval, then 1 dismisses via ${number ? 'number' : 'plain text'} in flow=$flow',
+        (tester) async {
+          tester.view.physicalSize = const Size(500, 1100);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final api = SelectionApi(readerFixture()..['versePerLine'] = !flow);
+          addTearDown(api.dispose);
+          await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
+          await tester.pumpAndSettle();
+          Future<void> tapVerse(int verse) async {
+            if (number) {
+              await selectVerse(tester, verse, flow: flow);
+            } else {
+              await tester.tapAt(glyph(tester, 'Hoffnung', verse));
+              await tester.pumpAndSettle();
+            }
+          }
+
+          await selectVerse(tester, 4, longPress: true, flow: flow);
+          expectSelection(
+            tester,
+            (verse: 4, index: 0),
+            (verse: 4, index: 10),
+            'Johannes 1,4',
+          );
+          await tapVerse(5);
+          expectSelection(
+            tester,
+            (verse: 4, index: 0),
+            (verse: 5, index: 10),
+            'Johannes 1,4–5',
+          );
+          expect(find.byType(ReaderHighlightPalette), findsOneWidget);
+          expect(find.byTooltip('Auswahl markieren'), findsNothing);
+          await tapVerse(1);
+          expectDeselected(tester);
+          expect(api.actions, isEmpty);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
     testWidgets(
-      'long press and tap toggle independent verses in ${flow ? 'flow' : 'versewise'}',
+      'a preceding verse grows the selection, edge taps shrink it in flow=$flow',
       (tester) async {
         tester.view.physicalSize = const Size(500, 1000);
         tester.view.devicePixelRatio = 1;
@@ -133,52 +249,34 @@ void main() {
         addTearDown(api.dispose);
         await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
         await tester.pumpAndSettle();
-        await selectVerse(tester, 1, longPress: true, flow: flow);
-        expect(find.byType(ReaderHighlightPalette), findsOneWidget);
-        expect(find.byTooltip('Auswahl markieren'), findsNothing);
+        await tester.longPressAt(glyph(tester, 'Hoffnung', 3));
+        await tester.pumpAndSettle();
+        await selectVerse(tester, 2, flow: flow);
+        await tester.tapAt(glyph(tester, 'Hoffnung', 1));
+        await tester.pumpAndSettle();
+        expectSelection(
+          tester,
+          (verse: 1, index: 0),
+          (verse: 3, index: 10),
+          'Johannes 1,1–3',
+        );
         await selectVerse(tester, 3, flow: flow);
-        if (flow) {
-          final passages = tester
-              .widget<VerseText>(find.byType(VerseText).first)
-              .passages!;
-          expect(passages.take(3).map((p) => p.selected), [true, false, true]);
-        } else {
-          expect(
-            tester
-                .widget<VerseText>(
-                  find.byWidgetPredicate(
-                    (w) => w is VerseText && w.verseNumber == '1',
-                  ),
-                )
-                .selected,
-            isTrue,
-          );
-          expect(
-            tester
-                .widget<VerseText>(
-                  find.byWidgetPredicate(
-                    (w) => w is VerseText && w.verseNumber == '2',
-                  ),
-                )
-                .selected,
-            isFalse,
-          );
-          expect(
-            tester
-                .widget<VerseText>(
-                  find.byWidgetPredicate(
-                    (w) => w is VerseText && w.verseNumber == '3',
-                  ),
-                )
-                .selected,
-            isTrue,
-          );
-        }
-        await selectVerse(tester, 3, flow: flow);
-        expect(find.byTooltip('Auswahl aufheben'), findsOneWidget);
+        expectSelection(
+          tester,
+          (verse: 1, index: 0),
+          (verse: 2, index: 10),
+          'Johannes 1,1–2',
+        );
         await selectVerse(tester, 1, flow: flow);
-        expect(find.byTooltip('Auswahl aufheben'), findsNothing);
-        expect(tester.takeException(), isNull);
+        expectSelection(
+          tester,
+          (verse: 2, index: 0),
+          (verse: 2, index: 10),
+          'Johannes 1,2',
+        );
+        await selectVerse(tester, 2, flow: flow);
+        expectDeselected(tester);
+        expect(api.actions, isEmpty);
       },
     );
   }
@@ -198,13 +296,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     await selectVerse(tester, 1, longPress: true, flow: true);
-    await selectVerse(tester, 3, flow: true);
+    await selectVerse(tester, 2, flow: true);
     final verseText = tester.widget<VerseText>(find.byType(VerseText).first);
     expect(verseText.showHighlightLabels, isTrue);
     expect(verseText.passages!.take(3).map((p) => p.selected), [
       true,
-      false,
       true,
+      false,
     ]);
     final text = tester
         .state<VerseTextState>(find.byType(VerseText).first)
@@ -564,7 +662,7 @@ void main() {
     ]);
   });
 
-  testWidgets('verse menu exposes an accessible selection entry', (
+  testWidgets('verse numbers open the unified selection bar directly', (
     tester,
   ) async {
     final api = SelectionApi(readerFixture());
@@ -573,8 +671,8 @@ void main() {
     await tester.pumpAndSettle();
     tester.widget<VerseText>(find.byType(VerseText).first).onVerseNumber!();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Vers auswählen'));
-    await tester.pumpAndSettle();
+    expect(find.byTooltip('Vers auswählen'), findsNothing);
+    expect(find.byKey(const ValueKey('verse-action-marks')), findsNothing);
     expect(find.byTooltip('Auswahl aufheben'), findsOneWidget);
     expect(
       tester.widget<VerseText>(find.byType(VerseText).first).selected,
@@ -583,7 +681,7 @@ void main() {
   });
 
   testWidgets(
-    'noncontiguous selection sends separate writes and retains unconfirmed verses',
+    'adjacent whole verses use separate writes and retain the unconfirmed suffix',
     (tester) async {
       tester.view.physicalSize = const Size(500, 1000);
       tester.view.devicePixelRatio = 1;
@@ -594,19 +692,31 @@ void main() {
       await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
       await tester.pumpAndSettle();
       await selectVerse(tester, 1, longPress: true);
-      await selectVerse(tester, 3);
+      await selectVerse(tester, 2);
       await tester.tap(find.byTooltip('Verheißung'));
       await tester.pumpAndSettle();
       expect(api.actions.map((a) => asMap(a['fields'])['reference']), [
         'Joh1,1',
-        'Joh1,3',
+        'Joh1,2',
       ]);
       expect(find.textContaining('1 von 2 Versen bestätigt'), findsOneWidget);
+      expect(api.actions.map((a) => asMap(a['fields'])), [
+        {'reference': 'Joh1,1', 'styleId': 'yellow'},
+        {'reference': 'Joh1,2', 'styleId': 'yellow'},
+      ]);
+      await tester.tap(find.text('Schließen'));
+      await tester.pumpAndSettle();
+      expectSelection(
+        tester,
+        (verse: 2, index: 0),
+        (verse: 2, index: 10),
+        'Johannes 1,2',
+      );
       expect(
         tester
             .widget<VerseText>(
               find.byWidgetPredicate(
-                (w) => w is VerseText && w.verseNumber == '3',
+                (w) => w is VerseText && w.verseNumber == '2',
               ),
             )
             .selected,
@@ -626,47 +736,57 @@ void main() {
     },
   );
 
-  testWidgets('note links disjoint verses with successive revisions', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(500, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final api = SelectionApi(readerFixture());
-    addTearDown(api.dispose);
-    String? opened;
-    await tester.pumpWidget(
-      app(
-        api,
-        const ReaderScreen(path: '/Joh1'),
-        open: (path) async {
-          opened = path;
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
-    await selectVerse(tester, 1, longPress: true);
-    await selectVerse(tester, 3);
-    await selectVerse(tester, 4);
-    await tester.tap(find.byTooltip('Notiz zur Auswahl'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Meine Notiz');
-    await tester.tap(find.text('Übernehmen'));
-    await tester.pumpAndSettle();
-    expect(api.actions.map((a) => a['action']), [
-      'create',
-      'addPassage',
-      'addPassage',
-    ]);
-    expect(asMap(api.actions[0]['fields']), containsPair('passage', 'Joh1,1'));
-    expect(asMap(api.actions[1]['fields']), containsPair('passage', 'Joh1,3'));
-    expect(asMap(api.actions[1]['fields']), containsPair('revision', 1));
-    expect(asMap(api.actions[2]['fields']), containsPair('passage', 'Joh1,4'));
-    expect(asMap(api.actions[2]['fields']), containsPair('revision', 2));
-    expect(opened, '/notes/${SelectionApi.documentId}?returnTo=%2F');
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'note links adjacent verses in reading order with successive revisions',
+    (tester) async {
+      tester.view.physicalSize = const Size(500, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = SelectionApi(readerFixture());
+      addTearDown(api.dispose);
+      String? opened;
+      await tester.pumpWidget(
+        app(
+          api,
+          const ReaderScreen(path: '/Joh1'),
+          open: (path) async {
+            opened = path;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await selectVerse(tester, 2, longPress: true);
+      await selectVerse(tester, 3);
+      await selectVerse(tester, 1);
+      await tester.tap(find.byTooltip('Notiz zur Auswahl'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Meine Notiz');
+      await tester.tap(find.text('Übernehmen'));
+      await tester.pumpAndSettle();
+      expect(api.actions.map((a) => a['action']), [
+        'create',
+        'addPassage',
+        'addPassage',
+      ]);
+      expect(
+        asMap(api.actions[0]['fields']),
+        containsPair('passage', 'Joh1,1'),
+      );
+      expect(
+        asMap(api.actions[1]['fields']),
+        containsPair('passage', 'Joh1,2'),
+      );
+      expect(asMap(api.actions[1]['fields']), containsPair('revision', 1));
+      expect(
+        asMap(api.actions[2]['fields']),
+        containsPair('passage', 'Joh1,3'),
+      );
+      expect(asMap(api.actions[2]['fields']), containsPair('revision', 2));
+      expect(opened, '/notes/${SelectionApi.documentId}?returnTo=%2F');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('note conflict stops later writes and offers the created note', (
     tester,
@@ -700,6 +820,12 @@ void main() {
     expect(find.textContaining('1 von 3 Stellen bestätigt'), findsOneWidget);
     await tester.tap(find.text('Notiz öffnen'));
     await tester.pumpAndSettle();
+    expectSelection(
+      tester,
+      (verse: 2, index: 0),
+      (verse: 3, index: 10),
+      'Johannes 1,2–3',
+    );
     expect(opened, '/notes/${SelectionApi.documentId}?returnTo=%2F');
     expect(tester.takeException(), isNull);
   });
@@ -778,6 +904,14 @@ void main() {
       ]);
       expect(find.textContaining('1 von 3 Versen bestätigt'), findsOneWidget);
       expect(find.textContaining('Sammlungsübersicht'), findsOneWidget);
+      await tester.tap(find.text('Schließen'));
+      await tester.pumpAndSettle();
+      expectSelection(
+        tester,
+        (verse: 1, index: 0),
+        (verse: 3, index: 10),
+        'Johannes 1,1–3',
+      );
       expect(
         tester
             .widget<VerseText>(
@@ -817,16 +951,25 @@ void main() {
         final chapter = asMap(asMaps(data['columns']).first['initialChapter']);
         chapter['markedVerses'] = [
           {'listId': 'list0', 'verse': 1},
-          if (allPresent) {'listId': 'list0', 'verse': 3},
+          if (allPresent) {'listId': 'list0', 'verse': 2},
         ];
         final api = SelectionApi(data);
         addTearDown(api.dispose);
         await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
         await tester.pumpAndSettle();
         await selectVerse(tester, 1, longPress: true);
-        await selectVerse(tester, 3);
+        await selectVerse(tester, 2);
         await tester.tap(find.byTooltip('Auswahl zu Sammlungen'));
         await tester.pumpAndSettle();
+        expect(find.text('Sammlungen · Johannes 1,1–2'), findsOneWidget);
+        expect(
+          find.text(
+            allPresent
+                ? 'Alle Verse enthalten · Tippen zum Entfernen'
+                : 'Fehlende Verse hinzufügen',
+          ),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Meine Sammlung'));
         await tester.pumpAndSettle();
         expect(
@@ -835,7 +978,7 @@ void main() {
         );
         expect(
           api.actions.map((a) => asMap(a['fields'])['reference']),
-          allPresent ? ['Joh1,1', 'Joh1,3'] : ['Joh1,3'],
+          allPresent ? ['Joh1,1', 'Joh1,2'] : ['Joh1,2'],
         );
         expect(tester.takeException(), isNull);
       },

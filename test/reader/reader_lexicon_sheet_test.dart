@@ -336,7 +336,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LexiconStudy), findsOneWidget);
     expect(find.byKey(const ValueKey('reader-lexicon-sheet')), findsNothing);
-    expect(find.text('Lexikon · Joh1'), findsOneWidget);
+    expect(find.text('Lexikon · Joh 1'), findsOneWidget);
     expect(Uri.parse(api.gets.single).queryParameters['lexicon'], 'BIBLE0');
     expect(api.actions, isEmpty);
     expect(tester.takeException(), isNull);

@@ -50,8 +50,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(fullscreen, (call) async {
-      expect(call.method, 'setFocused');
-      systemMode.add(call.arguments as bool);
+      if (call.method == 'setFocused') systemMode.add(call.arguments as bool);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(fullscreen, null));
@@ -326,7 +325,7 @@ void main() {
       final moved = await api.localStore.read();
       expect(asInt(controller.reference['verse']), greaterThan(16));
       final currentVerse = '${controller.reference['verse']}';
-      expect(find.text('Joh1,$currentVerse'), findsOneWidget);
+      expect(find.text('Johannes 1,$currentVerse'), findsOneWidget);
       await tester.tap(find.byTooltip('Lesemenüs einblenden'));
       await tester.pumpAndSettle();
 

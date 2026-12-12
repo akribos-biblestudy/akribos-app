@@ -2,6 +2,7 @@ import 'package:akribos_app/core/api_client.dart';
 import 'package:akribos_app/core/app_scope.dart';
 import 'package:akribos_app/features/account/account_screen.dart';
 import 'package:akribos_app/features/account/auth_screen.dart';
+import 'package:akribos_app/features/collections/collections_screen.dart';
 import 'package:akribos_app/widgets/action_form.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
@@ -58,6 +59,18 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _expectEmailKeyboard(WidgetTester tester) async {
+  final email = _field('E-Mail-Adresse');
+  await tester.showKeyboard(email);
+  await tester.pump();
+  final config = tester.testTextInput.setClientArgs!;
+  expect(asMap(config['inputType'])['name'], 'TextInputType.emailAddress');
+  expect(config['obscureText'], isFalse);
+  expect(config['autocorrect'], isFalse);
+  expect(config['enableSuggestions'], isTrue);
+  expect(config['textCapitalization'], 'TextCapitalization.none');
+}
+
 Future<void> _passwordStep(WidgetTester tester, _AuthApi api) async {
   await tester.pumpWidget(_app(api, const AuthScreen(path: '/login')));
   await tester.pumpAndSettle();
@@ -71,6 +84,57 @@ Future<void> _passwordStep(WidgetTester tester, _AuthApi api) async {
 }
 
 void main() {
+  for (final route in ['/login', '/register', '/password-reset']) {
+    testWidgets(
+      'keeps the Android email keyboard and login autofill on $route',
+      (tester) async {
+        final api = _AuthApi();
+        await tester.pumpWidget(_app(api, AuthScreen(path: route)));
+        await tester.pumpAndSettle();
+        await _expectEmailKeyboard(tester);
+        expect(
+          tester.widget<TextField>(_field('E-Mail-Adresse')).autofillHints,
+          [AutofillHints.username, AutofillHints.email],
+        );
+        if (route != '/login') return;
+        await tester.enterText(_field('E-Mail-Adresse'), 'reader@example.test');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        await _expectEmailKeyboard(tester);
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        expect(api.submissions, hasLength(1));
+        final password = tester.testTextInput.setClientArgs!;
+        expect(password['obscureText'], isTrue);
+        expect(password['enableSuggestions'], isFalse);
+      },
+    );
+  }
+
+  testWidgets(
+    'collection invites request the email keyboard without suggesting credentials',
+    (tester) async {
+      final api = _AuthApi(
+        data: {
+          'list': {'title': 'Meine Sammlung'},
+          'isOwner': true,
+        },
+      );
+      await tester.pumpWidget(
+        _app(api, const CollectionsScreen(path: '/lists/test')),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Gemeinsam bearbeiten'));
+      await _tap(tester, find.text('Person einladen'));
+      await _expectEmailKeyboard(tester);
+      expect(
+        tester.widget<TextField>(_field('E-Mail-Adresse')).autofillHints,
+        isNull,
+      );
+      expect(api.submissions, isEmpty);
+    },
+  );
+
   testWidgets(
     'password step exposes and accepts username plus password together',
     (tester) async {

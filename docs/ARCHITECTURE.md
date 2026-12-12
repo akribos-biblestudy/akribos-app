@@ -254,27 +254,33 @@ ein geschütztes Leerzeichen, ohne die gespeicherten Wortpositionen zu veränder
 E-Ink-Unterstreichungen sind deckend, pixelgenau und ohne Kantenglättung gezeichnet,
 damit dünne Linien beim Schwellenwert-Rendering nicht verschwinden.
 
-`ReaderVerseMenu` zeigt vier feste Aktionen: Markieren, Sammlungen, Notiz und Teilen.
-Symbole stehen neben einzeiligen Beschriftungen. Die tatsächlichen Textbreiten einschließlich
-Systemskalierung bestimmen die Spaltenzahl; auf Telefonen entsteht typischerweise ein
-2×2-Raster, bei großer Schrift eine Liste, bei ausreichender Breite eine Zeile.
-Die Buttons bleiben gleich breit und mindestens 48 Pixel hoch. Der separate Kopierbutton
-entfällt; Kopieren steht im nativen Teilen-Dialog bereit. Teilen behält Vers, Referenz, URL
-und den bestehenden `sharePositionOrigin` für das iPad. iOS verwendet über `share_plus`
-die normale `UIActivityViewController`-Aktion
-[`copyToPasteboard`](https://developer.apple.com/documentation/uikit/uiactivity/activitytype-swift.struct/copytopasteboard)
-für den geteilten Text; diese Aktivität wird nicht ausgeschlossen. Das wurde anhand der
-Apple-Dokumentation und des installierten Plugin-Codes geprüft, nicht auf einem iOS-Gerät.
-Neue Markierungen betreffen ausschließlich den ganzen Vers.
-Der Einstieg und Handler zum Erstellen von Wort-/Teilmarkierungen sind entfernt.
-Vorhandene Teilmarkierungen werden weiterhin mit ihren gespeicherten Grenzen dargestellt
-und lassen sich gezielt löschen; es gibt keine Datenmigration oder automatische Löschung.
-Normale Strong-Wortaktionen bleiben erhalten. Beliebig viele Farben, vorhandene
-Markierungen und Sammlungen stehen auf eigenen Auswahlseiten; System-Zurück führt zunächst
-zum Hauptmenü. Dieses passt auf den geprüften Telefon-/Tabletgrößen in Hoch- und Querformat
-ohne Scrollen. Sehr große Systemschrift erhält stattdessen eine Scrollmöglichkeit, damit
-Beschriftungen und Touchflächen nicht schrumpfen oder abgeschnitten werden. Aktionscodes,
-Gastgrenzen und quellgebundene Teilmarkierungs-Löschungen bleiben unverändert.
+`ReaderWordSelector` ermittelt die Auswahl im Online-Reader mit den tatsächlichen
+Wortpositionen der gerenderten Absätze. Beim langen Drücken ermittelt der Reader
+aus den geladenen Markierungen der Übersetzung den kleinsten Bereich, der das
+Wort einschließt. Entscheidend ist die Anzahl der Wörter über alle beteiligten
+Verse. Vorschau und Aktionsleiste verwenden dieselben Grenzen. Das Menü öffnet
+beim Loslassen, damit der Bibeltext unter dem Finger stehen bleibt. Direktes
+Ziehen beginnt weiterhin bei dem ursprünglich berührten Wort.
+Ganze Verse und Auszüge haben dieselbe Auswahlfläche und zwei Griffe. Am
+sichtbaren Rand wechselt der Griff bei Bedarf das Ende seines senkrechten
+Strichs. Beim Ziehen gilt der gemessene Abstand zur Zeilenmitte.
+Die Auswahl ist zusammenhängend und kann über Kapitelgrenzen reichen. Die
+Wortgrenzen gelten für die gewählte Übersetzung. Die App speichert Auszüge
+innerhalb eines Kapitels als einen Bereich. Über Kapitelgrenzen hinweg
+speichert sie angeschnittene Verse mit Wortgrenzen und ganze Verse einzeln.
+`ReaderVerseActionBar` zeigt für ganze Verse und Auszüge dieselben Aktionen.
+Die gewählten Verszeilen liefern die Stellen für Notizen und Sammlungen.
+Für einen Auszug verwendet Teilen nur die ausgewählten Wörter mit Stellenangabe
+und Link. Der Aufruf des nativen Teilen-Dialogs behält den iPad-Popover-Anker.
+Die gesonderte Sammlungsansicht gibt nur die gewählte Aktion zurück.
+
+Die App verwendet für ihre Hauptbereiche eine gemeinsame Route mit internem
+Verlauf. Unter iOS ruft die Randgeste auf geeigneten Unterseiten dieselbe
+geschützte Zurück-Funktion wie der Pfeil auf. Eigene Navigator-Routen wie die
+Leseplan-Erstellung verwenden die interaktive Flutter-Geste. Android verwendet
+die Systemnavigation. Im Online-Lesefokus zeigt die Kopfzeile die aktuelle
+Stelle ohne Werknamen. Der verfügbare Platz neben der Kamera bestimmt, ob der
+Buchname ausgeschrieben oder abgekürzt erscheint.
 
 Wortklicks öffnen das Lexikon vorübergehend als fast bildschirmhohen Dialog von unten.
 Die bestehende Strong-API bekommt Quellressource, Stelle, Wort und Wortposition; der
@@ -385,9 +391,8 @@ HTTPS, alle Pfade) konfiguriert. Die Zuordnung zum tatsächlichen Android-Signie
 serverseitig unter `/.well-known/assetlinks.json`. HTTP-Links desselben Hosts auf dem Standardport
 werden intern zum HTTPS-Origin aufgewertet; fremde Hosts oder Ports werden nicht übernommen.
 Veröffentlichung und Geräteverifikation sind getrennte Schritte; ihr tatsächlicher Stand steht in [VALIDATION.md](VALIDATION.md).
-Vorerst wird nur Android veröffentlicht. Die Apple-Organisationsanmeldung ist noch offen;
-iOS-Team-ID, Signierung und vollständige Domainzuordnung folgen nach deren Bestätigung;
-das Entitlement `applinks:akribos.de` ist bereits vorbereitet.
+Das iOS-Entitlement `applinks:akribos.de` und der interne TestFlight-Ablauf sind in
+[TESTFLIGHT.md](TESTFLIGHT.md) dokumentiert.
 
-`HelpScreen` zeigt einen lokalen Platzhalter ohne Laden der Webhilfe. Eine eigenständige
-App-Hilfe nach Fertigstellung sowie die iOS-Freigabe stehen in [TODO.md](TODO.md).
+`HelpScreen` zeigt einen lokalen Platzhalter ohne Laden der Webhilfe. Die separate
+App-Hilfe steht in [TODO.md](TODO.md).

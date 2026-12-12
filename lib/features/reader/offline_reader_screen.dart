@@ -576,7 +576,7 @@ class _OfflineReaderScreenState extends State<OfflineReaderScreen> {
                   : _pickPassage,
               icon: const Icon(Icons.menu_book_outlined),
               label: Text(
-                'Buch und Kapitel · ${referenceLabel(reference)}',
+                'Buch und Kapitel · ${referenceLabel(reference, spaced: true)}',
                 textAlign: TextAlign.center,
               ),
             ),

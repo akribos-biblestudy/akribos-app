@@ -80,7 +80,9 @@ const bibleBooks = <BibleBook>[
 
 String bookName(int id) =>
     id >= 1 && id <= bibleBooks.length ? bibleBooks[id - 1].name : '$id';
-String referenceLabel(Map<String, dynamic> ref) {
+
+/// Keep links and action fields compact. Reader toolbars opt into a visible gap.
+String referenceLabel(Map<String, dynamic> ref, {bool spaced = false}) {
   final id = (ref['book'] as num?)?.toInt() ?? 43;
   final short = id >= 1 && id <= bibleBooks.length
       ? bibleBooks[id - 1].abbreviation
@@ -88,7 +90,8 @@ String referenceLabel(Map<String, dynamic> ref) {
   final chapter = ref['chapter'] ?? 1;
   final verse = ref['verse'];
   final end = ref['verseEnd'];
-  return '$short$chapter${verse == null ? '' : ',$verse'}${end == null ? '' : '-$end'}';
+  final gap = spaced ? ' ' : '';
+  return '$short$gap$chapter${verse == null ? '' : ',$verse'}${end == null ? '' : '-$end'}';
 }
 
 /// A human-readable title for a sequence of potentially disjoint verse blocks.

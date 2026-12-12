@@ -179,9 +179,7 @@ void main() {
 
   for (final colorEInk in [false, true]) {
     testWidgets(
-      colorEInk
-          ? 'color E-Ink shows the selection with one full-width dashed stroke'
-          : 'phone selection keeps the marker band behind the text',
+      'selection paints no extra underline or changes to saved marks, color E-Ink=$colorEInk',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -205,12 +203,7 @@ void main() {
                   selected: selected,
                   highlights: marked
                       ? const [
-                          {
-                            'start': 0,
-                            'end': 100000,
-                            'color': '#FFF1C6',
-                            'wholeVerse': true,
-                          },
+                          {'start': 0, 'end': 100000, 'color': '#FFF1C6'},
                         ]
                       : const [],
                 ),
@@ -223,13 +216,9 @@ void main() {
               .whereType<VerseMarkerPainter>()
               .single;
           expect(painter.filledMarks, !colorEInk);
-          final line = painter
-              .rectangles(
-                selected
-                    ? painter.selections.keys.single
-                    : painter.ranges.single,
-              )
-              .single;
+          final line = marked
+              ? painter.rectangles(painter.ranges.single).single
+              : Rect.zero;
           final columns = await tester.runAsync(() async {
             final recorder = ui.PictureRecorder();
             final size = painter.paragraph()!.size;
@@ -243,11 +232,10 @@ void main() {
               format: ui.ImageByteFormat.rawRgba,
             ))!;
             if (!marked) {
-              for (var offset = 0; offset < rgba.lengthInBytes; offset += 4) {
-                if (rgba.getUint8(offset + 3) <= 110) continue;
-                expect(rgba.getUint8(offset), rgba.getUint8(offset + 1));
-                expect(rgba.getUint8(offset), rgba.getUint8(offset + 2));
-              }
+              expect(
+                rgba.buffer.asUint8List().every((byte) => byte == 0),
+                isTrue,
+              );
             }
             final result = List.generate(
               image.width,
@@ -265,52 +253,21 @@ void main() {
 
         final resting = await paintMark(false);
         final active = await paintMark(true);
-        expect(active.line.left, lessThan(resting.line.left - 10));
-        expect(
-          active.columns
-              .skip(active.line.left.ceil())
-              .take(6)
-              .any((column) => column.isNotEmpty),
-          isTrue,
-        );
-        expect(active.line.right, closeTo(resting.line.right, 1));
+        expect(active.line, resting.line);
+        expect(active.columns, resting.columns);
         final start = (resting.line.left + resting.line.width * .3).ceil();
         final end = (resting.line.right - resting.line.width * .3).floor();
-        if (colorEInk) {
-          var markedColumns = 0;
-          var gaps = 0;
-          for (var x = start; x < end; x++) {
-            final before = resting.columns[x];
-            final after = active.columns[x];
-            expect(before.first, greaterThan(resting.line.center.dy));
-            if (after.isEmpty) {
-              gaps++;
-            } else {
-              expect(after.length, after.last - after.first + 1);
-              markedColumns++;
-            }
-          }
-          expect(markedColumns, greaterThan(10));
-          expect(gaps, greaterThan(10));
-        } else {
-          final center = resting.line.center.dy.round();
-          for (var x = start; x < end; x++) {
-            final band = resting.columns[x];
-            expect(band, contains(center));
-            expect(band.length, greaterThan(resting.line.height * .6));
-            expect(active.columns[x], containsAll(band));
+        for (final column in active.columns.sublist(start, end)) {
+          if (colorEInk) {
+            expect(column.first, greaterThan(resting.line.center.dy));
+            expect(column.length, column.last - column.first + 1);
+          } else {
+            expect(column, contains(resting.line.center.dy.round()));
+            expect(column.length, greaterThan(resting.line.height * .6));
           }
         }
         final pending = await paintMark(true, marked: false);
-        final sample = pending.columns.sublist(start, end);
-        expect(
-          sample.where((column) => column.isEmpty).length,
-          greaterThan(10),
-        );
-        expect(
-          sample.where((column) => column.isNotEmpty).length,
-          greaterThan(10),
-        );
+        expect(pending.columns, everyElement(isEmpty));
       },
     );
   }
@@ -481,7 +438,9 @@ void main() {
           .map((state) => state.paragraph!.text.toPlainText())
           .join(' | ');
       expect(texts, isNot(contains('Versinhalt 1. (Markiert:')));
-      expect(texts, contains('Versinhalt 2. (Markiert: A, Teil)'));
+      // The visible excerpt completely covers the old global color.
+      expect(texts, contains('Versinhalt 2. (Markiert: Teil)'));
+      expect(texts, isNot(contains('Markiert: A')));
       expect(tester.takeException(), isNull);
     });
   }

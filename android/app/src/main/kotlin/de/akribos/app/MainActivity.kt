@@ -66,12 +66,20 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.akribos.app/reading")
             .setMethodCallHandler { call, result ->
-                if (call.method != "setFocused") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
+                when (call.method) {
+                    "setFocused" -> {
+                        focusedReading = call.arguments == true
+                        applyReadingSystemUi()
+                    }
+                    "setKeepScreenOn" -> {
+                        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                    }
+                    else -> {
+                        result.notImplemented()
+                        return@setMethodCallHandler
+                    }
                 }
-                focusedReading = call.arguments == true
-                applyReadingSystemUi()
                 result.success(null)
             }
         val storeUpdates = StoreUpdates(this)
