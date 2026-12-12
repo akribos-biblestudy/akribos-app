@@ -37,15 +37,17 @@ import 'features/settings/settings_screen.dart';
 import 'widgets/common.dart';
 import 'widgets/app_update_notice.dart';
 
+Stream<LicenseEntry> readingFontLicenses() async* {
+  for (final family in const ['Akribos Text', 'Noto Sans Hebrew']) {
+    final filename = "OFL-${family.replaceAll(' ', '-')}.txt";
+    final notice = await rootBundle.loadString('assets/fonts/$filename');
+    yield LicenseEntryWithLineBreaks([family], notice);
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  LicenseRegistry.addLicense(() async* {
-    for (final name in ['OFL-Akribos-Text', 'OFL-Noto-Sans-Hebrew']) {
-      yield LicenseEntryWithLineBreaks([
-        name,
-      ], await rootBundle.loadString('assets/fonts/$name.txt'));
-    }
-  });
+  LicenseRegistry.addLicense(readingFontLicenses);
   runApp(const AkribosApp());
 }
 

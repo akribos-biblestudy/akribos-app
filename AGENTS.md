@@ -12,6 +12,10 @@ The server repository is `../akribos`; the first-party protocol is documented in
 
 Use native Flutter controls and available window width, including OS split-screen,
 landscape and large accessibility text. Reader text uses the local OFL fonts.
+The six native AkribosText faces in `assets/fonts/` and their OFL notice come
+from `../akribos/data/fonts/pdf/`. Use the same files for online and offline
+reading. Keep NotoSansHebrew as a separate fallback. Both font notices are
+registered by family in Mehr → Über Akribos → Open-Source-Lizenzen.
 The user explicitly chose the existing Akribos web editor in a system WebView for
 document editing. This exception is scoped to the document editor; other screens stay native.
 
