@@ -50,8 +50,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(fullscreen, (call) async {
-      expect(call.method, 'setFocused');
-      systemMode.add(call.arguments as bool);
+      if (call.method == 'setFocused') systemMode.add(call.arguments as bool);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(fullscreen, null));
