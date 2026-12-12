@@ -29,6 +29,8 @@ und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand st
 | Version und Updates | Tatsächlich installierte Version/Build in Einstellungen und Über Akribos; automatische sowie manuelle Store-Prüfung, schließbarer Hinweis und freiwilliges Öffnen des Stores nach Speicherung; Google Play und öffentliche App-Store-Listung |
 | Hilfe | Lokaler Platzhalter; eigenständige App-Anleitungen folgen nach Fertigstellung, siehe [TODO.md](TODO.md) |
 
+Ein schwebender Tabletstift umrahmt antippbare Strong-Wörter und Fußnotenzeichen im Bibeltext. Ein Tipp öffnet den Eintrag.
+
 Beim Lesen online und offline sowie in der Notizbibliothek und in geöffneten Dokumenten bleibt das Display aktiv, solange die App im Vordergrund ist.
 
 ## Unterschiede zur Weboberfläche

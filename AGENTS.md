@@ -362,3 +362,9 @@ Der sichtbare Online-/Offline-Reader und die Notizbibliothek einschließlich
 geöffneter Dokumente halten das Display nur im Vordergrund aktiv. Die Shell
 verwaltet die native Displaysperre zentral, da die einzelnen Tabs beim Wechsel
 eingebunden bleiben. Verlassen der Ansicht, Inaktivität und Dispose geben sie frei.
+
+Stift-Hover kennzeichnet im gerenderten Bibeltext das antippbare Strong-Wort
+oder Fußnotenzeichen. Die sichtbaren, hochgestellten Zeichen werden in ihrer
+gemalten Position getroffen. Hover malt ausschließlich den Rückmelderahmen;
+Tippen, Versauswahl, gespeicherte Markierungen und die Textgeometrie bleiben
+in der Verantwortung ihrer bisherigen Abläufe.

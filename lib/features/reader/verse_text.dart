@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' show BoxHeightStyle;
 
@@ -347,6 +348,7 @@ class VerseText extends StatefulWidget {
 class VerseTextState extends State<VerseText> {
   final _recognizers = <TapGestureRecognizer>[];
   final _noteTextPainter = TextPainter();
+  final _hovered = ValueNotifier<VerseHoverTarget?>(null);
   final _textKey = GlobalKey();
   final _starts = <int>[];
   List<VersePassage> _passages = [];
@@ -400,6 +402,7 @@ class VerseTextState extends State<VerseText> {
   void dispose() {
     _clearRecognizers();
     _noteTextPainter.dispose();
+    _hovered.dispose();
     super.dispose();
   }
 
@@ -480,12 +483,14 @@ class VerseTextState extends State<VerseText> {
       return _presentation!;
     }
     _presentationInputs = inputs;
+    _hovered.value = null;
     _clearRecognizers();
     _starts.clear();
     final spans = <InlineSpan>[];
     final marks = <VerseMarkerRange>[];
     final selections = <VerseMarkerRange, List<VerseMarkerRange>>{};
     final notes = <VerseNoteRange>[];
+    final targets = <VerseHoverTarget>[];
     final noteStyle = inheritedStyle.copyWith(
       fontFamily: 'AkribosText',
       fontFamilyFallback: const ['NotoSansHebrew'],
@@ -587,6 +592,15 @@ class VerseTextState extends State<VerseText> {
             ),
           );
           notes.add(VerseNoteRange(offset + 1, marker, openNote));
+          if (!widget.selectionMode) {
+            targets.add(
+              VerseHoverTarget(
+                offset + 1,
+                offset + 1 + marker.length,
+                raised: true,
+              ),
+            );
+          }
           offset += marker.length + 1;
           continue;
         }
@@ -595,6 +609,7 @@ class VerseTextState extends State<VerseText> {
         if (!widget.selectionMode &&
             run.word != null &&
             passage.onWord != null) {
+          targets.add(VerseHoverTarget(offset - text.length, offset));
           recognizer = _tap(
             () =>
                 _passages[passageIndex].onWord?.call(run.word!, run.position!),
@@ -714,6 +729,11 @@ class VerseTextState extends State<VerseText> {
     }
 
     _noteTextPainter.text = notes.isEmpty ? null : noteOverlay(paragraphText);
+    final lift = textScaler.scale(widget.fontSize) * .18;
+    // Touch-only readers never build a hit-test index. Pen/mouse movement
+    // queries the shaped paragraph and only the adjoining interactive ranges.
+    late final hoverIndex = SplayTreeMap<int, VerseHoverTarget>()
+      ..addEntries(targets.map((target) => MapEntry(target.start, target)));
     Widget text = Builder(
       builder: (textContext) => CustomPaint(
         painter: VerseMarkerPainter(
@@ -731,7 +751,9 @@ class VerseTextState extends State<VerseText> {
           paragraph: () => paragraph,
           notes: notes,
           textPainter: _noteTextPainter,
-          lift: textScaler.scale(widget.fontSize) * .18,
+          lift: lift,
+          hovered: _hovered,
+          hoverColor: colors.primary,
         ),
         child: ReaderRichText(
           key: _textKey,
@@ -786,10 +808,65 @@ class VerseTextState extends State<VerseText> {
             },
       child: text,
     );
+    if (targets.isNotEmpty) {
+      void hover(PointerEvent event) {
+        final render = paragraph;
+        if (render == null ||
+            event.down ||
+            (event.kind != PointerDeviceKind.stylus &&
+                event.kind != PointerDeviceKind.mouse)) {
+          return;
+        }
+        final local = render.globalToLocal(event.position);
+        VerseHoverTarget? hit({required bool raised}) {
+          final point = raised ? local.translate(0, lift) : local;
+          final offset = render.getPositionForOffset(point).offset;
+          // The nearest caret can belong to either side of a span boundary.
+          final key = hoverIndex.lastKeyBefore(offset + 1);
+          if (key == null) return null;
+          for (final k in [
+            key,
+            if (key == offset) hoverIndex.lastKeyBefore(key),
+          ]) {
+            final target = k == null ? null : hoverIndex[k];
+            if (target != null &&
+                target.raised == raised &&
+                target.end >= offset &&
+                target.boxes(render).any((box) => box.contains(point))) {
+              return target;
+            }
+          }
+          return null;
+        }
+
+        _hovered.value =
+            (notes.isEmpty ? null : hit(raised: true)) ?? hit(raised: false);
+      }
+
+      text = MouseRegion(
+        onEnter: hover,
+        onExit: (_) => _hovered.value = null,
+        child: Listener(
+          onPointerHover: hover,
+          onPointerDown: (_) => _hovered.value = null,
+          child: text,
+        ),
+      );
+    }
     return _presentation = widget.selectable
         ? SelectionArea(child: text)
         : text;
   }
+}
+
+class VerseHoverTarget {
+  const VerseHoverTarget(this.start, this.end, {this.raised = false});
+  final int start, end;
+  final bool raised;
+
+  Iterable<Rect> boxes(RenderParagraph paragraph) => paragraph
+      .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: end))
+      .map((box) => box.toRect());
 }
 
 class VerseNoteRange {
@@ -807,7 +884,11 @@ class VerseNotePainter extends CustomPainter {
     required this.notes,
     required this.textPainter,
     required this.lift,
-  });
+    this.hovered,
+    this.hoverColor = Colors.black,
+  }) : super(repaint: hovered);
+  final ValueListenable<VerseHoverTarget?>? hovered;
+  final Color hoverColor;
   final RenderParagraph? Function() paragraph;
   final List<VerseNoteRange> notes;
   final TextPainter textPainter;
@@ -829,6 +910,20 @@ class VerseNotePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final render = paragraph();
     if (render == null) return;
+    final target = hovered?.value;
+    if (target != null) {
+      final pen = Paint()
+        ..color = hoverColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      for (final box in target.boxes(render)) {
+        final bounds = target.raised ? box.translate(0, -lift) : box;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(bounds, const Radius.circular(3)),
+          pen,
+        );
+      }
+    }
     final clip = canvas.getLocalClipBounds();
     if (!notes.any(
       (note) => rectangles(note).any((rect) => rect.overlaps(clip)),
