@@ -17,6 +17,7 @@ class FeatureField {
     this.label, {
     this.value = '',
     this.options,
+    this.keyboardType,
     this.lines = 1,
     this.required = false,
   });
@@ -24,6 +25,7 @@ class FeatureField {
   final String label;
   final String value;
   final Map<String, String>? options;
+  final TextInputType? keyboardType;
   final int lines;
   final bool required;
 }
@@ -99,6 +101,10 @@ Future<Json?> editFeatureFields(
                                   controller: controllers[field.name],
                                   enabled: !busy,
                                   maxLines: field.lines,
+                                  keyboardType: field.keyboardType,
+                                  autocorrect:
+                                      field.keyboardType !=
+                                      TextInputType.emailAddress,
                                   decoration: InputDecoration(
                                     labelText: field.label,
                                   ),

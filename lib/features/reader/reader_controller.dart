@@ -36,6 +36,10 @@ class ReaderController extends ChangeNotifier {
   Object? _owner;
   Future<void> Function()? _showTabs;
   Future<bool> Function()? _flush;
+  Future<void> Function(Json)? _openReadingPlan;
+  bool get canOpenReadingPlan => _openReadingPlan != null;
+  Future<void> openReadingPlan(Json reference) async =>
+      _openReadingPlan?.call(reference);
   Future<bool> Function(bool)? _setVersePerLine;
   Future<bool> Function(ReaderCompanion)? _setCompanion;
   ReaderCompanion _companion = const ReaderCompanion();
@@ -103,12 +107,14 @@ class ReaderController extends ChangeNotifier {
     Object owner, {
     required Future<void> Function() showTabs,
     required Future<bool> Function() flush,
+    Future<void> Function(Json)? openReadingPlan,
     Future<bool> Function(bool)? setVersePerLine,
     Future<bool> Function(ReaderCompanion)? setCompanion,
   }) {
     _owner = owner;
     _showTabs = showTabs;
     _flush = flush;
+    _openReadingPlan = openReadingPlan;
     _setVersePerLine = setVersePerLine;
     _setCompanion = setCompanion;
   }
@@ -121,6 +127,7 @@ class ReaderController extends ChangeNotifier {
     });
     _showTabs = null;
     _flush = null;
+    _openReadingPlan = null;
     _setVersePerLine = null;
     _setCompanion = null;
     update(tabCount: 0, activeTitle: '');

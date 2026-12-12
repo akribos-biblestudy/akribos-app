@@ -72,6 +72,17 @@ class ReaderVerseActionBar extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (selection.wordRange &&
+                              selection.activeStyleId != null)
+                            IconButton(
+                              tooltip: 'Markierung entfernen',
+                              onPressed: selection.onChoose == null
+                                  ? null
+                                  : () => selection.onChoose!(
+                                      selection.activeStyleId!,
+                                    ),
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                            ),
                           IconButton(
                             tooltip: 'Auswahl aufheben',
                             onPressed: selection.onDismiss,

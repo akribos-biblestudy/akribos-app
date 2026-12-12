@@ -9,14 +9,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/api_client.dart';
 import 'core/app_scope.dart';
+import 'features/reading_plan_preview/plan.dart' as preview;
+import 'features/reading_plan_preview/shelf.dart';
+import 'features/reading_plan_preview/plan_screen.dart';
+import 'features/reading_plan_preview/reader_strip.dart';
 import 'core/app_updates.dart';
 import 'core/deep_link.dart';
+import 'core/operator_browser.dart';
 import 'features/account/account_screen.dart';
 import 'features/account/auth_screen.dart';
 import 'features/collections/collections_screen.dart';
 import 'features/documents/documents_screen.dart';
 import 'features/help/help_screen.dart';
+import 'features/news/news_screen.dart';
+import 'features/reader/reading_location_label.dart';
 import 'features/reader/reading_scroll.dart';
+import 'features/reader/reading_screen_awake.dart';
 import 'features/reader/reader_verse_action_bar.dart';
 import 'features/reader/reader_screen.dart';
 import 'features/reader/offline_reader_screen.dart';
@@ -32,6 +40,7 @@ import 'features/reader/books.dart';
 import 'theme/akribos_theme.dart';
 import 'widgets/floating_navigation.dart';
 import 'widgets/fullscreen_app_bar.dart';
+import 'widgets/ios_back_edge.dart';
 import 'features/search/search_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'widgets/common.dart';
@@ -295,33 +304,116 @@ class _AppShellState extends State<_AppShell>
     return child.localToGlobal(Offset.zero, ancestor: body) & child.size;
   }
 
-  Widget _movingReadingLocation(Widget title) => Positioned.fill(
+  Widget _movingReadingLocation() => Positioned.fill(
     child: LayoutBuilder(
-      builder: (_, _) => AnimatedBuilder(
-        animation: _readingLocationAnimation,
-        child: title,
-        builder: (_, child) {
-          final destination = _locationBounds(_readingLocationSlot);
-          if (destination == null) return const SizedBox.shrink();
-          final rect = Rect.lerp(
-            _readingLocationFrom ?? destination,
-            destination,
-            Curves.easeInOutCubic.transform(_readingLocationAnimation.value),
-          )!;
-          return Stack(
-            children: [
-              Positioned.fromRect(
-                rect: rect,
-                child: IgnorePointer(ignoring: !_focusedReading, child: child),
-              ),
-            ],
-          );
-        },
-      ),
+      builder: (context, _) {
+        final destination = _locationBounds(_readingLocationSlot);
+        if (destination == null) return const SizedBox.shrink();
+        final density = MediaQuery.devicePixelRatioOf(context);
+        double snap(double value) => (value * density).round() / density;
+        return AnimatedBuilder(
+          animation: _readingLocationAnimation,
+          child: _readingTitle(destination.width),
+          builder: (_, child) {
+            // Animate the tap target independently. Never squeeze the actual
+            // glyphs into the interpolated width or recompute their ellipsis.
+            final rect = Rect.lerp(
+              _readingLocationFrom ?? destination,
+              destination,
+              Curves.easeInOutCubic.transform(_readingLocationAnimation.value),
+            )!;
+            return Stack(
+              children: [
+                Positioned(
+                  left: snap(rect.left),
+                  top: snap(rect.center.dy - destination.height / 2),
+                  width: rect.width,
+                  height: destination.height,
+                  child: IgnorePointer(
+                    ignoring: !_focusedReading,
+                    child: child,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     ),
   );
 
+  Widget _readingTitle(double width) => ValueListenableBuilder(
+    valueListenable: _readerController.readingLocation,
+    builder: (context, location, _) {
+      final label = ReadingLocationLabel.focused(location.reference);
+      return Tooltip(
+        message: 'Lesemenüs einblenden',
+        child: Semantics(
+          label: label.text,
+          button: true,
+          onTap: () => _setFocusedReading(false),
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: () => _setFocusedReading(false),
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: width,
+              maxWidth: width,
+              child: label,
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
   final _readerController = ReaderController();
+  PlanShelf? _planShelf;
+  Future<void> _planDetails(String id) {
+    final path = Uri(
+      path: '/leseplaene',
+      queryParameters: {'plan': id},
+    ).toString();
+    if (_activeBranch == 0 && _history.lastOrNull == path) return _back();
+    return _open(path);
+  }
+
+  Future<void> _readPlannedChapter(preview.Plan plan, int index) async {
+    final shelf = _planShelf;
+    if (shelf == null || !identical(shelf.byId(plan.id), plan)) return;
+    if (shelf.selectedId != plan.id) {
+      await shelf.change(() => shelf.selectedId = plan.id);
+    }
+    if (!mounted || !identical(shelf, _planShelf)) return;
+    final chapter = preview.chapters[index];
+    final reference = {'book': chapter.book + 1, 'chapter': chapter.chapter};
+    await _open(_branchPaths[0]!, preserveReader: true);
+    if (!mounted || _activeBranch != 0 || !identical(shelf, _planShelf)) return;
+    if (!_readerController.canOpenReadingPlan) {
+      final ready = Completer<void>();
+      void changed() {
+        if (_readerController.canOpenReadingPlan && !ready.isCompleted) {
+          ready.complete();
+        }
+      }
+
+      _readerController.addListener(changed);
+      try {
+        changed();
+        await ready.future.timeout(const Duration(seconds: 10));
+      } on TimeoutException {
+        if (mounted && _activeBranch == 0) {
+          showError(context, 'Der Reader konnte nicht geladen werden.');
+        }
+        return;
+      } finally {
+        _readerController.removeListener(changed);
+      }
+    }
+    if (mounted && _activeBranch == 0 && identical(shelf, _planShelf)) {
+      await _readerController.openReadingPlan(reference);
+    }
+  }
 
   void _onVerseSelectionChanged() {
     final active = _readerController.verseSelection.value != null;
@@ -436,6 +528,12 @@ class _AppShellState extends State<_AppShell>
         (uri) {
           final path = appLinkPath(uri, widget.api.origin);
           if (path == null) return;
+          if (Uri.parse(path).path == '/newsletter/unsubscribe') {
+            unawaited(
+              _openNewsletterConfirmation(widget.api.origin.resolve(path)),
+            );
+            return;
+          }
           if (_ready) {
             _open(path);
           } else {
@@ -457,6 +555,16 @@ class _AppShellState extends State<_AppShell>
     if (!_started) {
       _started = true;
       _start();
+    }
+  }
+
+  Future<void> _openNewsletterConfirmation(Uri uri) async {
+    try {
+      await openOperatorPage(uri);
+    } catch (_) {
+      if (mounted) {
+        showError(context, 'Bitte öffne den Abmeldelink in deinem Browser.');
+      }
     }
   }
 
@@ -931,6 +1039,8 @@ class _AppShellState extends State<_AppShell>
           .hasMatch(Uri.parse(_path).path);
 
   void _invalidatePrivateBranches({bool preserveAuthForm = false}) {
+    _planShelf?.dispose();
+    _planShelf = null;
     final preserve = preserveAuthForm && _activeBranch == 3 && _isAuthPath;
     for (var branch = 0; branch < 4; branch++) {
       if (!preserve || branch != 3) _branchEpochs[branch]++;
@@ -1100,6 +1210,7 @@ class _AppShellState extends State<_AppShell>
         if (_activeBranch == 0) _path = '/';
       }
       _sessionOwner = owner;
+      _planShelf ??= PlanShelf(widget.api.origin, owner.isEmpty ? null : owner);
       _notesChapterEnabled = notesChapterEnabled;
       if (_readerFontScale == null || ownerChanged || refreshReader) {
         _readerFontScale = fontScale;
@@ -1188,7 +1299,7 @@ class _AppShellState extends State<_AppShell>
     final p = Uri.parse(path).path;
     return p == '/' ||
         !RegExp(
-          r'^/(search|G\d|H\d|notes|sermons|lists|l/|invites|account|login|logout|register|password-reset|admin|help|menu|settings|offline|workspaces|datenschutz|impressum|about|api)',
+          r'^/(search|G\d|H\d|notes|sermons|lists|l/|invites|account|login|logout|register|password-reset|admin|news|leseplaene|help|menu|settings|offline|workspaces|datenschutz|impressum|about|api)',
         ).hasMatch(p);
   }
 
@@ -1257,7 +1368,15 @@ class _AppShellState extends State<_AppShell>
       }
       FocusManager.instance.primaryFocus?.unfocus();
       setState(() {
-        if (record && _path != target) {
+        // A guest reaching sign-in via a protected page has no page to
+        // return to there. Keep the last actual screen, not an empty loader.
+        final redirected =
+            uri.path == '/login' &&
+            asMap(widget.api.bootstrap['user']).isEmpty &&
+            Uri.tryParse(uri.queryParameters['redirectTo'] ?? '')?.path ==
+                Uri.parse(_path).path;
+        if (redirected && _activeBranch == 2) _visited.remove(2);
+        if (record && _path != target && !redirected) {
           _history.add(_path);
           if (_history.length > 100) _history.removeAt(0);
         }
@@ -1569,6 +1688,7 @@ class _AppShellState extends State<_AppShell>
     _readingLocationAnimation.dispose();
     _readerController.verseSelection.removeListener(_onVerseSelectionChanged);
     _readerController.dispose();
+    _planShelf?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1686,6 +1806,14 @@ class _AppShellState extends State<_AppShell>
               ? ReaderScreen(
                   path: path,
                   controller: _readerController,
+                  readingPlanStrip: _planShelf == null
+                      ? null
+                      : ReadingPlanStrip(
+                          shelf: _planShelf!,
+                          reader: _readerController,
+                          onDetails: _planDetails,
+                          onRead: _readPlannedChapter,
+                        ),
                   active: _activeBranch == 0,
                   focusedReading: _focusedReading,
                   onReadingFocusChanged: _setFocusedReading,
@@ -1697,7 +1825,14 @@ class _AppShellState extends State<_AppShell>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ReadingScreenAwake(
+    reading:
+        _offlinePackages != null ||
+        (_ready && (_activeBranch == 0 || _activeBranch == 2)),
+    child: _buildScreen(context),
+  );
+
+  Widget _buildScreen(BuildContext context) {
     if (_offlinePackages != null) {
       return PopScope(
         canPop: !_focusedReading,
@@ -1775,64 +1910,21 @@ class _AppShellState extends State<_AppShell>
       );
     }
     final user = asMap(widget.api.bootstrap['user']);
+    final unreadNews = asMap(widget.api.bootstrap['unreadNews']);
     final scheme = Theme.of(context).colorScheme;
     final readerVisible = _ready && _activeBranch == 0;
-    final readingTitle = ValueListenableBuilder(
-      valueListenable: _readerController.readingLocation,
-      builder: (context, location, _) {
-        final reference = location.reference.isEmpty
-            ? ''
-            : referenceLabel(location.reference);
-        final title = location.title.isEmpty ? 'Lesen' : location.title;
-        final label = reference.isEmpty ? title : '$title · $reference';
-        final style = TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.primary,
-        );
-        return Tooltip(
-          message: 'Lesemenüs einblenden',
-          child: Semantics(
-            label: label,
-            button: true,
-            onTap: () => _setFocusedReading(false),
-            excludeSemantics: true,
-            child: InkWell(
-              onTap: () => _setFocusedReading(false),
-              child: LayoutBuilder(
-                builder: (_, constraints) => Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        reference.isEmpty ? title : '$title ·',
-                        style: style,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (reference.isNotEmpty) ...[
-                      const SizedBox(width: 4),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth * .72,
-                        ),
-                        child: Text(
-                          reference,
-                          style: style,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    final iosBack =
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        _history.isNotEmpty &&
+        _activeBranch != 0 &&
+        !const {
+          '/search',
+          '/notes',
+          '/sermons',
+          '/menu',
+        }.contains(Uri.parse(_path).path);
     final header = FullscreenAppBar(
+      onBack: iosBack ? _back : null,
       visible: !_focusedReading,
       readingSlot: _readingLocationSlot,
       title: Semantics(
@@ -1856,20 +1948,6 @@ class _AppShellState extends State<_AppShell>
           ),
         ),
       ),
-      back:
-          _history.isNotEmpty &&
-              _activeBranch != 0 &&
-              !const {
-                '/search',
-                '/notes',
-                '/menu',
-              }.contains(Uri.parse(_path).path)
-          ? IconButton(
-              tooltip: 'Zurück',
-              onPressed: _back,
-              icon: const Icon(Icons.arrow_back, size: 22),
-            )
-          : null,
       account: IconButton(
         tooltip: user.isEmpty ? 'Anmelden' : 'Konto',
         onPressed: _ready
@@ -1920,6 +1998,30 @@ class _AppShellState extends State<_AppShell>
                       bottom: false,
                       child: Column(
                         children: [
+                          if (_ready &&
+                              user.isNotEmpty &&
+                              unreadNews.isNotEmpty &&
+                              !_focusedReading &&
+                              Uri.parse(_path).path != '/news')
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.campaign_outlined),
+                              title: const Text('Neu bei Akribos'),
+                              subtitle: Text(
+                                asString(unreadNews['title']),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _open(
+                                Uri(
+                                  path: '/news',
+                                  queryParameters: {
+                                    'entry': asString(unreadNews['id']),
+                                  },
+                                ).toString(),
+                              ),
+                            ),
                           if (_ready && !readerVisible)
                             ReadingChrome(
                               visible: !_focusedReading,
@@ -1941,7 +2043,9 @@ class _AppShellState extends State<_AppShell>
               ],
             ),
             if (_focusedReading || _readingLocationAnimation.isAnimating)
-              _movingReadingLocation(readingTitle),
+              _movingReadingLocation(),
+            if (iosBack && !_hasGuard && _activeBranch != 2)
+              IosBackEdge(key: ValueKey(_path), onBack: _back),
           ],
         ),
         bottomNavigationBar: ValueListenableBuilder(
@@ -2039,6 +2143,15 @@ class _AppShellState extends State<_AppShell>
   Widget _screen(BuildContext context, String path) {
     final route = Uri.parse(path).path;
     if (route == '/menu') return _menu(context);
+    if (route == '/leseplaene' && _planShelf != null) {
+      return ReadingPlansPreview(
+        shelf: _planShelf!,
+        planId: Uri.parse(path).queryParameters['plan'],
+        onDetails: _planDetails,
+        onRead: _readPlannedChapter,
+      );
+    }
+    if (route == '/news') return NewsScreen(path: path);
     if (route == '/settings') {
       return SettingsScreen(
         readerController: _readerController,
@@ -2087,8 +2200,12 @@ class _AppShellState extends State<_AppShell>
         const SizedBox(height: 16),
         for (final item in [
           ('/lists', 'Sammlungen', Icons.collections_bookmark_outlined),
+          ('/leseplaene', 'Lesepläne', Icons.event_note_outlined),
           ('/settings', 'Einstellungen', Icons.settings_outlined),
           ('/offline', 'Offline-Werke', Icons.offline_bolt_outlined),
+          if (asMap(widget.api.bootstrap['user']).isNotEmpty &&
+              widget.api.bootstrap.containsKey('unreadNews'))
+            ('/news', 'Neuigkeiten', Icons.campaign_outlined),
           ('/help', 'Hilfe & Anleitungen', Icons.help_outline),
           ('/about', 'Über Akribos', Icons.info_outline),
         ])

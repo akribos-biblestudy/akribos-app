@@ -47,6 +47,13 @@ no expensive backdrop blur and explicit E-Ink behavior. E-Ink
 navigation uses opaque black 2px boundaries: a frame around the bottom bar and separators
 below the app header and resource navigation; keep these independent of shadows or gray fills. Reader tabs
 are browsable as visual cards and by swipe. Sources are in docs/MOBILE-DESIGN.md.
+Android uses system Back without a back button beside the logo. iOS subpages
+with actual history retain a chevron. Shell subpages share one Navigator route:
+their edge gesture must use the same guarded back path. Pushed routes use Flutter's
+native pop gesture. Keep the Reader, active editors and storage guards protected.
+The moving reading label keeps its final text width throughout the transition.
+Hide the toolbar copy until return completes to avoid double painting.
+
 Preserve loaded screen/scroll state on ordinary section switches, but invalidate all private
 branches immediately at authentication boundaries, even if bootstrap fails. Delayed hidden
 redirects must resume on the next visit; explicit Reader links must reload even if their URL is identical. Flush document and reader guards before navigation. Reader positions, searches and filters are saved to the device-local account-scoped snapshot.
@@ -93,6 +100,9 @@ not only an in-memory CookieJar. Install updates with adb install -r; never unin
 Credential autofill must be explicit per field. Keep the login identifier and password mounted
 in the same group, cancel on abandonment, and save credentials only after server-confirmed
 success. Ordinary text fields must not be offered as usernames or passwords.
+Email input uses TextInputType.emailAddress with suggestions enabled but autocorrect off.
+Disabling suggestions can mask the email keyboard on Android. EditableText already
+advances focus on Next, so do not advance it a second time.
 
 On every phone/tablet width, keep Reader resources in one flat tab sequence. An optional
 tablet notes companion follows the visible Bible chapter when the available window width
@@ -170,26 +180,45 @@ include their raised bounds in hit testing. Shape the cached paint overlay with 
 complete native paragraph context and layout parameters, not isolated marker strings:
 mixed RTL/LTR text can split a marker into multiple visual runs. Keep all marker text
 at the reading scale and dispose the cached TextPainter with its owning state.
-The verse menu has four fixed actions: Markieren, Sammlungen, Notiz and Teilen.
-Use single-line icon/text buttons; measure actual label widths including system text scaling
-before choosing columns. Keep at least 48px touch targets and all main actions visible at
-normal phone/tablet portrait and landscape sizes. Copying is available through the native
-share sheet on Android and iOS; preserve the verse/reference/URL text and iPad popover origin.
-Offer whole-verse marking only; there is no word/partial-marking creation entry or handler.
-Existing partial highlights retain rendering and source-bound deletion without data migration.
+In the online reader, a verse-number tap selects the full verse. On a
+stationary hold, reopen the shortest saved word mark containing the pressed
+display word, including Strong words. Compare the number of selected words
+across all touched verses in this translation. Otherwise select the whole verse.
+Never infer a group from the matching color of neighboring whole-verse marks.
+Resolve the range before the first painted frame, then keep it until release.
+Holding again on the active range selects the pressed word. A direct drag always
+starts at that word. Keep the viewport steady until release. Use the same shaded
+text range and two handles for a whole verse and an excerpt. Use shaped UTF-16
+boundaries for grips and hit tests. Keep both handles clear of the toolbar.
+A short tap on a Strong word always opens its lookup. When whole verses are
+selected, a tap on a verse number or untagged word extends the selection by one
+immediate neighbor or removes an endpoint. Tapping a distant verse or an interior
+verse clears the selection. Never leave gaps. Headings, margins and blank line
+tails dismiss the selection without a write.
+The visible range is inclusive. Whole-verse coverage determines whether the
+title shows “(Auszug)”. Save newly selected complete verses individually.
+For excerpts, use the source translation and display-word indices from verseRuns.
+Strong positions count tagged words separately. Reopened word marks retain their
+resource and original bounds when recoloring or erasing. This includes a local
+0..last-word range after a rejoin. Show its delete button without the excerpt suffix.
+Each loaded translation has one visible color per word. Overwriting an excerpt
+can split a verse into left, middle and right marks. After removing the middle,
+leave its words unmarked. Use the refreshed server response. Legacy overlaps are
+resolved only during paragraph construction, with the same shortest-mark priority
+as long press. Keep the original bounds for editing and avoid per-frame resolution.
+The API accepts only one chapter per range. When a selection spans adjacent chapters, save clipped
+boundary verses as word ranges and complete rows as whole verses. Preserve the
+unconfirmed suffix on failure. Only the online reader writes marks.
 In monochrome E-Ink flow text, the next verse starts on a new line after the visible
 end-of-run highlight label. Color E-Ink draws stronger, opaque colored underlines
-with no trailing labels. In color E-Ink, both marking menus show the same
+with no trailing labels. In color E-Ink, the palette shows the same
 opaque color as the underline. Increase HSI saturation and scale the result
 uniformly to preserve hue. Neutral colors remain achromatic. E-Ink underlines
-and the temporary selection use gently
-curved paint paths tied to the shaped glyph bounds. Their variation is stable per
-verse and wrapped line. Normal reading paints translucent hand-drawn marker
+use gently curved paint paths tied to the shaped glyph bounds. Their variation is
+stable per verse and wrapped line. Normal reading paints translucent hand-drawn marker
 bands behind the glyphs. Both E-Ink variants and the system high-contrast mode
-use underlines. Selected verses use short dashes from the verse number to the
-end. On normal displays the saved band stays visible above neutral dashes. With
-underlines, saved colors follow their range along the dashed stroke. An unmarked
-verse uses neutral dashes.
+use underlines for stored marks. The temporary selection is a separate translucent
+background that leaves saved marks visible. Never draw temporary dashed underlines.
 A selection replaces the app's bottom navigation with an inset verse menu that
 reserves body space and stays usable after the verse leaves the viewport. The heading
 lists all selected references and contains the close control. Below it the marking
@@ -199,8 +228,10 @@ clears an existing whole-verse mark. The last row offers
 collections, notes and sharing. Clearing the selection or pressing Back returns to
 the previous reading mode. Scroll gestures while the selection is open keep that mode.
 The Reader owns selection, data and mutations; the shell
-only hosts its published menu. The separate verse menu retains source-bound
-actions. Preserve ordinary Strong-word lookups. Large
+only hosts its published menu. Use the same action bar for verses and excerpts.
+For excerpts append “(Auszug)” to the reference, share only the selected text with
+its citation and URL, and use every touched verse for collections and notes. Keep
+the iPad share origin and preserve unconfirmed rows if a multi-step write fails. Large
 accessibility text may scroll instead of shrinking text, touch targets or clipping controls.
 The floating Notes destination opens /notes?kind=note after flushing guards, with passage set
 to the visible Reader chapter by default. Remove the compact chapter chip to disable this,
@@ -334,10 +365,15 @@ Eine Katalogzeile erteilt keine Leseberechtigung und ersetzt kein Downloadpaket.
 
 Die App blendet ihre Systemleisten ab dem Start aus. Die Kopfleiste nutzt den
 oberen Bildschirmrand, lässt Kameraaussparungen frei und hält seitlichen Abstand
-für abgerundete Ecken. Im Online-Lesefokus ersetzt die live nachgeführte Werk- und
-Stellenangabe das Logo. Die bisherige Werkzeile samt Werkmenü fällt weg. Die
-Stellenangabe bewegt sich zwischen der gemessenen Reader-Zeile und einem freien
-Platz neben der Kamera. Die Kopfleiste behält dabei ihre Höhe.
+für abgerundete Ecken. Ausgeklappte Online- und Offline-Leisten trennen
+Buchkürzel und Kapitel durch ein Leerzeichen („Joh 3,16“). Links und
+Aktionsfelder behalten die kompakte Form („Joh3,16“).
+Im Online-Lesefokus ersetzt die live nachgeführte
+Stellenangabe das Logo. Sie bleibt einzeilig, mit ausgeschriebenem Buchnamen
+oder bei Platzmangel mit Kürzel und Leerzeichen vor dem Kapitel. Die Werkzeile
+samt Werkmenü fällt weg. Die Stellenangabe bewegt sich zwischen der gemessenen
+Reader-Zeile und einem freien Platz neben der Kamera. Die Kopfleiste behält
+dabei ihre Höhe.
 Ein Tipp auf die Stellenangabe blendet die Lesemenüs wieder ein. Die Positionsmeldung
 an die Kopfleiste bleibt von Speicherablauf und übriger Navigation getrennt.
 Die obere Leiste gleitet nach oben, die untere nach unten. Beide verblassen dabei.
@@ -361,3 +397,41 @@ oder zur Leseansicht. Er nutzt den Reader-Kapitelendpunkt und aktualisiert im
 Kapitelcache nur die Markierungen. Eigene Schreibvorgänge und Sitzungswechsel
 verwerfen ältere Abfragen. Ausstehende Abfragen werden bei pausierter App oder
 verlassener Leseansicht nicht mehr angewendet.
+
+For signed-in accounts, server bootstrap field `unreadNews` enables the native
+news archive, account-level read receipts and newsletter preference. Older servers
+omit the field. Read and subscription changes are separate explicit actions.
+
+Der sichtbare Online-/Offline-Reader und die Notizbibliothek einschließlich
+geöffneter Dokumente halten das Display nur im Vordergrund aktiv. Die Shell
+verwaltet die native Displaysperre zentral, da die einzelnen Tabs beim Wechsel
+eingebunden bleiben. Verlassen der Ansicht, Inaktivität und Dispose geben sie frei.
+
+Stift-Hover kennzeichnet im gerenderten Bibeltext das antippbare Strong-Wort
+oder Fußnotenzeichen. Die sichtbaren, hochgestellten Zeichen werden in ihrer
+gemalten Position getroffen. Hover malt ausschließlich den Rückmelderahmen;
+Tippen, Versauswahl, gespeicherte Markierungen und die Textgeometrie bleiben
+in der Verantwortung ihrer bisherigen Abläufe.
+
+## Gerätelokale Lesepläne
+
+„Mehr → Lesepläne“ öffnet die Planung und den Verlauf. Die Implementierung unter
+`lib/features/reading_plan_preview/` verwendet weiterhin den ursprünglichen
+Speicherschlüssel `akribos.review.plans.v1.…`. Der Name gehört zum Speicherformat.
+Änderungen daran erfordern eine Migration der vorhandenen Pläne. Es gibt keinen
+Abgleich mit dem Browser oder anderen Geräten.
+Nur laufende Pläne erscheinen in der normalen Bibelansicht. Die Tagesstelle
+verwendet `setTabReference` für die aktive Bibel bzw. `openBibleReference` aus einem
+anderen Werk. Das Lesen ändert den Fortschritt erst nach Auswahl von „Als gelesen
+markieren“. Der Rückweg zu den Plandetails erhält den laufenden Reader und nutzt
+seine Navigationswache. Vorlagen verwenden die ganzen Kapitel und die LUTH1912-
+Versgewichte der Studienwerkstatt. Plan und Fortschritt liegen im verschlüsselten
+Gerätespeicher je Server und Konto, Gäste in einem eigenen Bereich.
+
+Die Dauer beschreibt den Kalenderzeitraum ab dem gewählten Start. Der erste
+passende Lesetag bestimmt, ab wann der Plan im Reader erscheint. Die Verteilung
+erhält ganze Kapitel und verwendet nur die gewählten Wochentage. Die gespeicherten
+Schlüssel in `done` sind Kalendertag-Abstände zum Start. Beim Abhaken speichert
+`Plan.setDone` zusätzlich den tatsächlichen Zeitpunkt in `readAt`. Zurücknehmen
+entfernt beide Werte. Ältere Haken bleiben als „Ohne Lesedatum“ sichtbar, ältere
+Pläne ohne Wochentage behalten den täglichen Rhythmus.

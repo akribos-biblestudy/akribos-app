@@ -1,13 +1,14 @@
 # Umfang der nativen Nutzeroberfläche
 
-Stand: 17. Oktober 2026. Zielsysteme sind Android und iOS auf Smartphones und Tablets;
-vorerst wird nur Android veröffentlicht. Alle Einträge beziehen sich auf normale Nutzer
+Stand vom 12. Dezember 2026 für Android und iOS auf Smartphones und Tablets.
+Alle Einträge beziehen sich auf normale Nutzer
 und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand steht in
 [VALIDATION.md](VALIDATION.md).
 
 | Bereich | Native Umsetzung |
 | --- | --- |
 | Lesen | Stellenwahl in zwei unabhängig scrollbaren Listen mit vollen, nach Kategorien gruppierten Buchnamen, verfügbaren Kapiteln des aktuellen Werks und Direkteingabe, Bibeln, Kommentare, Lexika, Parallelstellen, strukturierte Verse, unter Mehr → Einstellungen umschaltbar zwischen Versweise und Fließtext im Blocksatz (Standard), skalierende Kommentar- und Lexikontexte, skalierende Überschriften, Fußnoten, Strong-Wörter und Quellenangaben |
+| Lesepläne | Die ganze Bibel, Neues Testament, Altes Testament oder eigene Kapitelauswahl. Lesetage täglich, montags bis freitags oder frei wählbar. Im Reader führen „Fortsetzen“ zum Abschnitt und „Details“ zum Lesetag. Pläne und Verlauf bleiben je Konto oder Gast auf diesem Gerät. |
 | Tabs | Eine flache Folge aller Ressourcen auf jeder Fensterbreite, visuelle Tabkarten per langem Drücken verschiebbar, zusätzliche Plus-Karte, Hinzufügen/Schließen, A–E-Kopplung mit Web-Farben und Buchstaben, unabhängige Tabs |
 | Lokaler Readerstand | Tabs, Lesestellen, Tabgruppen, Suchen und Notizfilter pro Gerät, Server und Konto im sicheren Speicher; eigener Gaststand, Wiederherstellung bei Neustart |
 | Offline | Ausdrücklich vom Server für Offline freigegebene Bibeln, Kommentare, Parallelstellen und Lexika können pro Konto verschlüsselt auf dem Gerät gespeichert und ohne Netz gelesen werden. Die Stellenwahl nutzt dabei die Kapitel des heruntergeladenen Werks. Schreibende Aktionen bleiben online. Ein Widerruf wird bei der nächsten erfolgreichen Rechteprüfung wirksam. |
@@ -16,7 +17,7 @@ und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand st
 | E-Ink | Kontrastreiche helle Darstellung, reduzierte Animationen, fortlaufendes Scrollen, erkennbare Markierungen ohne Farberkennung |
 | Suche | Wort-/Phrasensuche, Vorschläge, Buchfilter und Seiten; beim Öffnen übernimmt die Hauptnavigation das aktuelle Reader-Werk samt Titel und sucht bei geändertem Werk den bisherigen Begriff erneut; lokale Werksuche im Tabmenü |
 | Wortstudium | Herunterwischbarer Lexikon-Dialog bei Wortklick, Strong-Artikel, Quellwort/Position, Morphologie, Übersetzungsformen, Häufigkeiten und Fundstellen |
-| Markierungen | Ganzversmarkierungen mit handgezeichneten Farbflächen im normalen Lesemodus und Unterstrichen in E-Ink. Farb-E-Ink zeigt in den Auswahlmenüs dieselbe Farbe wie im Text. Der Online-Reader gleicht Markierungen des aktuellen Kapitels regelmäßig mit dem Konto ab. Vorhandene Versbereichs- und Wortmarkierungen bleiben sichtbar und gezielt löschbar. Vier einzeilige Versaktionen, Kopieren über den System-Teilen-Dialog und Markierungsübersichten. Eigene Stilnamen und Farben mit Farbkachel und Textvorschau in den Einstellungen. |
+| Markierungen | Ganzversmarkierungen mit handgezeichneten Farbflächen im normalen Lesemodus und Unterstrichen in E-Ink. Farb-E-Ink zeigt in den Auswahlmenüs dieselbe Farbe wie im Text. Der Online-Reader gleicht Markierungen des aktuellen Kapitels regelmäßig mit dem Konto ab. Vorhandene Versbereichs- und Wortmarkierungen bleiben sichtbar und gezielt löschbar. Langes Drücken öffnet eine vorhandene Wortmarkierung oder wählt sonst den ganzen Vers aus. Zwei Griffe ändern die Auswahl wortweise. Benachbarte Verse lassen sich durch Antippen hinzufügen. Verse und Auszüge teilen dieselbe Aktionsleiste für Farben, Sammlungen, Notizen und Teilen. Eigene Stilnamen und Farben mit Farbkachel und Textvorschau in den Einstellungen. |
 | Notizen | Eigener Einstieg `/notes?kind=note`, standardmäßig auf das aktuelle Lesekapitel gefiltert und direkt abschaltbar, interner Wechsel zu Ausarbeitungen, Bibliothek ohne Tagwolke, gezielte Tagfilter, Stellen, Papierkorb/Wiederherstellung, verknüpfte Sammlungen und Rückverweise |
 | Editor | Gemeinsamer Akribos-Webeditor in einer System-WebView mit Auswahlformatierung, Tabellen, Fußnoten und schreibgeschütztem Lesemodus, Markdown-Speicherung, revisionstreues Autosave, Konfliktvergleich, Entwurfswiederherstellung, Bibelzitate und Anhänge |
 | Dokumentdateien | Serverseitige Exportformate über den nativen Teilen-Dialog; kein mobiler Import |
@@ -25,9 +26,13 @@ und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand st
 | Öffentlich Geteiltes | Öffentliche Sammlungen und veröffentlichte Notizen lesen, Links teilen/öffnen; Links erweitern keine Leserechte |
 | Konto | E-Mail-Code, Passwort mit System-Autofill, erhaltene gültige Anmeldung bei App-Updates, Bestätigungs-/Rücksetzlinks, Profil, Passwort und Abmelden über das Personen-Icon |
 | Einstellungen | Darstellung, E-Ink, Textdarstellung; nach Anmeldung Leseschrift, Standardbibel und Markierungsfarben; Schrift und Stiländerungen aktualisieren den Reader bei gleicher Lesestelle |
-| Mehr | Sammlungen, Einstellungen, Hilfeplatzhalter und Über Akribos mit Open-Source-Lizenzen für Pakete und die lokal gebündelten Schriften |
+| Mehr | Sammlungen, Lesepläne, Einstellungen, Offline-Werke, Neuigkeiten nach Anmeldung, Hilfeplatzhalter und Über Akribos mit Open-Source-Lizenzen für Pakete und die lokal gebündelten Schriften |
 | Version und Updates | Tatsächlich installierte Version/Build in Einstellungen und Über Akribos; automatische sowie manuelle Store-Prüfung, schließbarer Hinweis und freiwilliges Öffnen des Stores nach Speicherung; Google Play und öffentliche App-Store-Listung |
 | Hilfe | Lokaler Platzhalter; eigenständige App-Anleitungen folgen nach Fertigstellung, siehe [TODO.md](TODO.md) |
+
+Ein schwebender Tabletstift umrahmt antippbare Strong-Wörter und Fußnotenzeichen im Bibeltext. Ein Tipp öffnet den Eintrag.
+
+Beim Lesen online und offline sowie in der Notizbibliothek und in geöffneten Dokumenten bleibt das Display aktiv, solange die App im Vordergrund ist.
 
 ## Unterschiede zur Weboberfläche
 
@@ -62,3 +67,6 @@ Scrollen und Touch auf einem bestimmten Boox-Modell angenehm sind, muss am Gerä
 Die nativen Einstellungen unter „Mehr“ bündeln Darstellung, Textdarstellung und nach Anmeldung
 Leseschrift, Standardbibel sowie Markierungsfarben. Konto/Profil/Passwort sind über das Personen-Icon
 erreichbar; mobile API-Schlüsselverwaltung und ein weiterer Konto-Eintrag unter „Mehr“ entfallen.
+
+Angemeldete Nutzer sehen neue Veröffentlichungen im Hinweis „Neu bei Akribos“
+und finden das Archiv sowie ihre Newsletter-Einstellung unter Mehr → Neuigkeiten.

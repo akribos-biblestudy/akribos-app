@@ -178,7 +178,7 @@ void main() {
       expect(reader.fontScale, 1.5);
       expect(reader.versePerLine, isTrue);
       expect(find.text('Johannes 2'), findsOneWidget);
-      await tester.tap(find.text('Buch und Kapitel · Joh2'));
+      await tester.tap(find.text('Buch und Kapitel · Joh 2'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('passage-chapter-3')));
       await tester.pumpAndSettle();

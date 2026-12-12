@@ -12,13 +12,13 @@ class FullscreenAppBar extends StatelessWidget {
     required this.title,
     required this.account,
     this.readingSlot,
-    this.back,
+    this.onBack,
   });
 
   final bool visible;
   final Widget title, account;
-  final Widget? back;
   final GlobalKey? readingSlot;
+  final VoidCallback? onBack;
 
   static const _toolbarHeight = 52.0;
   static const _target = 48.0;
@@ -68,9 +68,8 @@ class FullscreenAppBar extends StatelessWidget {
         rightLaneStart = center + opening / 2;
       }
 
-      final leftTargets = back == null ? _target : 2 * _target;
       final hasRoomBesideCamera =
-          leftLaneEnd - left >= leftTargets &&
+          leftLaneEnd - left >= (onBack == null ? _target : 2 * _target) &&
           width - right - rightLaneStart >= _target;
       if (!hasRoomBesideCamera) {
         left = system.left + _cornerInset;
@@ -100,7 +99,18 @@ class FullscreenAppBar extends StatelessWidget {
                     width: math.max(0, leftLaneEnd - left),
                     child: Row(
                       children: [
-                        if (back != null) SizedBox(width: _target, child: back),
+                        if (onBack != null)
+                          SizedBox(
+                            width: _target,
+                            child: IconButton(
+                              tooltip: 'Zurück',
+                              icon: const Icon(
+                                Icons.arrow_back_ios_new,
+                                size: 20,
+                              ),
+                              onPressed: onBack,
+                            ),
+                          ),
                         Flexible(child: title),
                       ],
                     ),

@@ -394,7 +394,14 @@ class _CollectionDetail extends StatelessWidget {
               context,
               'Zur Zusammenarbeit einladen',
               'inviteMember',
-              [const FeatureField('email', 'E-Mail-Adresse', required: true)],
+              const [
+                FeatureField(
+                  'email',
+                  'E-Mail-Adresse',
+                  keyboardType: TextInputType.emailAddress,
+                  required: true,
+                ),
+              ],
             ),
             icon: const Icon(Icons.person_add_outlined),
             label: const Text('Person einladen'),

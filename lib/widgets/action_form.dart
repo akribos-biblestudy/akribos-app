@@ -461,6 +461,11 @@ class _ActionFormState extends State<ActionForm> {
           ),
         );
       default:
+        final isEmail = field.kind == FieldKind.email;
+        final ordinaryText =
+            !isEmail &&
+            field.kind != FieldKind.password &&
+            field.autofillHints == null;
         return TextFormField(
           controller: _text[field.name],
           enabled: !_busy,
@@ -472,14 +477,10 @@ class _ActionFormState extends State<ActionForm> {
           readOnly: field.readOnly,
           textInputAction: field.textInputAction,
           obscureText: field.kind == FieldKind.password,
-          autocorrect:
-              field.kind != FieldKind.password &&
-              field.kind != FieldKind.email &&
-              field.autofillHints == null,
-          enableSuggestions:
-              field.kind != FieldKind.password &&
-              field.kind != FieldKind.email &&
-              field.autofillHints == null,
+          autocorrect: ordinaryText,
+          // On Android disabling suggestions adds the visible-password
+          // variation, masking the email keyboard even with emailAddress set.
+          enableSuggestions: isEmail || ordinaryText,
           onChanged: (_) {
             if (_result != null) setState(() => _result = null);
           },
@@ -494,15 +495,13 @@ class _ActionFormState extends State<ActionForm> {
           validator: (value) => field.required && (value ?? '').trim().isEmpty
               ? 'Bitte ausfüllen.'
               : null,
-          onFieldSubmitted: field.kind == FieldKind.multiline
+          // EditableText already moves focus for Next. Moving it again
+          // can skip the password field.
+          onFieldSubmitted:
+              field.kind == FieldKind.multiline ||
+                  field.textInputAction == TextInputAction.next
               ? null
-              : (_) {
-                  if (field.textInputAction == TextInputAction.next) {
-                    FocusScope.of(context).nextFocus();
-                  } else {
-                    _submit();
-                  }
-                },
+              : (_) => _submit(),
         );
     }
   }

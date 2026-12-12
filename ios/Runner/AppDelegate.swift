@@ -13,6 +13,18 @@ import WebKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let reading = FlutterMethodChannel(
+      name: "de.akribos.app/reading",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    reading.setMethodCallHandler { call, result in
+      guard call.method == "setKeepScreenOn", let enabled = call.arguments as? Bool else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      UIApplication.shared.isIdleTimerDisabled = enabled
+      result(nil)
+    }
     let updates = FlutterMethodChannel(
       name: "de.akribos.app/updates",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

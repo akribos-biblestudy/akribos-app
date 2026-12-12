@@ -127,7 +127,9 @@ void main() {
       );
       expect(firstRequest.queryParameters, {'kind': 'note', 'passage': 'Joh1'});
       expect(api.reads.any((path) => path.contains('COMMENTARY')), isFalse);
-      await tester.tap(find.widgetWithText(TextButton, 'Bibel 0 · Joh1').first);
+      await tester.tap(
+        find.widgetWithText(TextButton, 'Bibel 0 · Joh 1').first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('passage-chapter-2')));
       await tester.pumpAndSettle();

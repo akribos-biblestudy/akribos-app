@@ -355,7 +355,7 @@ void main() {
     final api = ReaderApi(readerFixture());
     await tester.pumpWidget(app(api, const ReaderScreen(path: '/Joh1')));
     await tester.pumpAndSettle();
-    expect(find.text('Bibel 0 · Joh1'), findsOneWidget);
+    expect(find.text('Bibel 0 · Joh 1'), findsOneWidget);
 
     final scroll = find.byType(CustomScrollView);
     final gesture = await tester.startGesture(tester.getCenter(scroll));
@@ -366,7 +366,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.textContaining(RegExp(r'^Bibel 0 · Joh1,[0-9]+$')),
+      find.textContaining(RegExp(r'^Bibel 0 · Joh 1,[0-9]+$')),
       findsOneWidget,
     );
     expect(
@@ -604,7 +604,7 @@ void main() {
 
       await tester.drag(reader, const Offset(0, -780));
       await tester.pump();
-      await tester.tap(find.textContaining('Bibel 0 · Joh1'));
+      await tester.tap(find.textContaining('Bibel 0 · Joh 1'));
       await tester.pumpAndSettle();
 
       final chapterTwo = find.byKey(const ValueKey('passage-chapter-2'));
@@ -625,7 +625,7 @@ void main() {
         app(api, const ReaderScreen(path: '/Joh1'), textScale: 1.5),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Bibel 0 · Joh1'), findsOneWidget);
+      expect(find.text('Bibel 0 · Joh 1'), findsOneWidget);
       expect(find.text('Johannes 1'), findsOneWidget);
       await tester.tap(find.text('Tabs (4)'));
       await tester.pumpAndSettle();

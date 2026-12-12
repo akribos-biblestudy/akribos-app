@@ -140,8 +140,142 @@ class _SeedApi extends AppApi {
   };
 }
 
+class _PlanApi extends _SeedApi {
+  final planActions = <(String, Json)>[];
+  @override
+  Future<ApiResult> action(String path, String action, Json fields) async {
+    planActions.add((action, Map.of(fields)));
+    return super.action(path, action, fields);
+  }
+}
+
+class _NewsApi extends _SeedApi {
+  _NewsApi() {
+    _seed['user'] = {'id': 'reader'};
+    _seed['unreadNews'] = {'id': 'announcement', 'title': 'Neue Werkzeuge'};
+  }
+  bool subscribed = false;
+  final newsWrites = <String>[];
+
+  @override
+  Future<Json> page(String path) async {
+    if (Uri.parse(path).path != '/news') return super.page(path);
+    pageCalls.add(path);
+    final second = path.endsWith('page=2');
+    return {
+      'entries': [
+        {
+          'id': 'announcement',
+          'title': second ? 'Archivbeitrag' : 'Neue Werkzeuge',
+          'body': 'Die neuen Funktionen im Detail.',
+          'publishedAt': '2026-12-10T12:00:00Z',
+          'read': _seed['unreadNews'] == null,
+        },
+      ],
+      'newsletterSubscribed': subscribed,
+      'pageNumber': second ? 2 : 1,
+      'pageCount': 2,
+    };
+  }
+
+  @override
+  Future<ApiResult> action(String path, String action, Json fields) async {
+    if (path != '/news') return super.action(path, action, fields);
+    if (action == 'read' && fields['id'] == 'announcement') {
+      _seed['unreadNews'] = null;
+    }
+    if (action == 'subscription') subscribed = fields['subscribed'] == 'true';
+    newsWrites.add(action);
+    return ApiResult(type: 'success', status: 200, data: {'ok': true});
+  }
+}
+
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets(
+    'a plan created from More opens its section in the selected existing Bible tab',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = _PlanApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Leseplan öffnen'), findsNothing);
+      final tile = asMaps(asMap(api.reader['workspace'])['tiles']).first;
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lesepläne'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Die ganze Bibel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Weiter'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Plan starten'));
+      await tester.tap(find.text('Plan starten'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(RegExp(r'^0 von 36[56] Leseeinheiten gelesen$')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Im Reader lesen'));
+      await tester.pumpAndSettle();
+      expect(
+        api.planActions.any(
+          (call) =>
+              call.$1 == 'setTabReference' &&
+              call.$2['reference'] == '1Mo1' &&
+              call.$2['tileId'] == tile['id'] &&
+              call.$2['tabId'] == tile['activeTabId'],
+        ),
+        isTrue,
+      );
+      expect(find.byTooltip('Leseplan öffnen'), findsOneWidget);
+      await tester.tap(find.byTooltip('Leseplan öffnen'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(RegExp(r'^0 von 36[56] Leseeinheiten gelesen$')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'news hint opens the signed-in archive and writes only on request',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _NewsApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neu bei Akribos'));
+      await tester.pumpAndSettle();
+      expect(api.pageCalls, contains('/news?entry=announcement'));
+      expect(api.newsWrites, isEmpty);
+      await tester.tap(find.text('Newsletter per E-Mail'));
+      await tester.pumpAndSettle();
+      expect(api.subscribed, isTrue);
+      await tester.tap(find.text('Als gelesen markieren'));
+      await tester.pumpAndSettle();
+      expect(find.text('Als gelesen markieren'), findsNothing);
+      expect(api.newsWrites, ['subscription', 'read']);
+      await tester.ensureVisible(find.byTooltip('Nächste Seite'));
+      await tester.tap(find.byTooltip('Nächste Seite'));
+      await tester.pumpAndSettle();
+      expect(find.text('Archivbeitrag'), findsOneWidget);
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
+      expect(find.text('Neu bei Akribos'), findsNothing);
+      expect(find.text('Neuigkeiten'), findsOneWidget);
+    },
+  );
+
   test('deep links are confined to the configured server', () {
     final server = Uri.parse('https://akribos.de');
     expect(
@@ -280,7 +414,7 @@ void main() {
     expect(find.byTooltip('Tab-Einstellungen').hitTestable(), findsNothing);
     final locationRef = find.descendant(
       of: location,
-      matching: find.textContaining(RegExp(r'^Joh3,[0-9]+')),
+      matching: find.textContaining(RegExp(r'^Joh 3,[0-9]+$')),
     );
     expect(locationRef, findsOneWidget);
     final referenceText = tester.widget<Text>(locationRef);
@@ -289,8 +423,11 @@ void main() {
       Theme.of(tester.element(locationRef)).colorScheme.primary,
     );
     expect(
-      find.descendant(of: location, matching: find.text('Testübersetzung ·')),
-      findsOneWidget,
+      find.descendant(
+        of: location,
+        matching: find.textContaining('Testübersetzung'),
+      ),
+      findsNothing,
     );
     final initialLocation = tester.widget<Text>(locationRef).data;
     final readingTop = tester.getTopLeft(viewport).dy;
@@ -411,7 +548,7 @@ void main() {
       await select('Lesen');
       await tester.drag(find.byType(PageView), const Offset(-350, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Schlicht Tab · Joh3,16'), findsOneWidget);
+      expect(find.text('Schlicht Tab · Joh 3,16'), findsOneWidget);
       expect(
         searches(),
         hasLength(1),

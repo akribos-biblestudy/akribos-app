@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' show BoxHeightStyle;
 
@@ -306,6 +307,10 @@ class VersePassage {
   final bool selected;
 }
 
+/// UTF-16 boundaries in the shaped paragraph. Tagged and untagged runs can
+/// belong to the same display word, independently of Strong positions.
+typedef DisplayWord = ({int passage, int index, int start, int end});
+
 class VerseText extends StatefulWidget {
   const VerseText({
     super.key,
@@ -322,6 +327,8 @@ class VerseText extends StatefulWidget {
     this.passages,
     this.showHighlightLabels = false,
     this.selectionMode = false,
+    this.wordSelection = false,
+    this.onTextTap,
     this.onSelectVerse,
     this.selected = false,
   });
@@ -338,6 +345,8 @@ class VerseText extends StatefulWidget {
   final bool selectable;
   final bool showHighlightLabels;
   final bool selectionMode;
+  final bool wordSelection;
+  final void Function(DisplayWord? word)? onTextTap;
   final bool selected;
   final VoidCallback? onSelectVerse;
   @override
@@ -347,12 +356,96 @@ class VerseText extends StatefulWidget {
 class VerseTextState extends State<VerseText> {
   final _recognizers = <TapGestureRecognizer>[];
   final _noteTextPainter = TextPainter();
+  final _hovered = ValueNotifier<VerseHoverTarget?>(null);
   final _textKey = GlobalKey();
+  bool _active = true;
+
+  @override
+  void deactivate() {
+    _active = false;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _active = true;
+  }
+
   final _starts = <int>[];
+  final _words = <DisplayWord>[];
+  Iterable<DisplayWord> get words => _words;
+
+  DisplayWord? wordAt(Offset local, {required bool snap}) {
+    final render = paragraph;
+    if (render == null || _words.isEmpty) return null;
+    final offset = render.getPositionForOffset(local).offset;
+    var low = 0, high = _words.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (_words[mid].end < offset) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    DisplayWord? nearest;
+    var distance = double.infinity;
+    for (final i in [low, low - 1, low + 1]) {
+      if (i < 0 || i >= _words.length) continue;
+      final word = _words[i];
+      for (final box in render.getBoxesForSelection(
+        TextSelection(baseOffset: word.start, extentOffset: word.end),
+      )) {
+        final rect = box.toRect();
+        final d =
+            (local -
+                    Offset(
+                      local.dx.clamp(rect.left, rect.right),
+                      local.dy.clamp(rect.top, rect.bottom),
+                    ))
+                .distanceSquared;
+        if (d < distance) {
+          distance = d;
+          nearest = word;
+        }
+      }
+    }
+    return snap || distance <= 4 ? nearest : null;
+  }
+
+  void selectPassageAt(Offset local) {
+    final passage = _passages[passageAt(local)];
+    (passage.onSelect ?? passage.onOpen)?.call();
+  }
+
+  // A caret can resolve to the previous verse from anywhere in the empty
+  // remainder of a line. Only accept hits near a painted verse number.
+  bool selectNumberAt(Offset local) {
+    final render = paragraph;
+    if (render == null) return false;
+    final index = passageAt(local);
+    final passage = _passages[index];
+    if (passage.number == null || passage.onSelect == null) return false;
+    final start = _starts[index];
+    final boxes = render.getBoxesForSelection(
+      TextSelection(
+        baseOffset: start,
+        extentOffset: start + passage.number!.length,
+      ),
+    );
+    if (!boxes.any((box) => box.toRect().inflate(6).contains(local))) {
+      return false;
+    }
+    passage.onSelect!();
+    return true;
+  }
+
   List<VersePassage> _passages = [];
   List<Object?>? _presentationInputs;
   Widget? _presentation;
   RenderParagraph? get paragraph {
+    if (!_active) return null;
     final render = _textKey.currentContext?.findRenderObject();
     return render is RenderParagraph ? render : null;
   }
@@ -400,6 +493,7 @@ class VerseTextState extends State<VerseText> {
   void dispose() {
     _clearRecognizers();
     _noteTextPainter.dispose();
+    _hovered.dispose();
     super.dispose();
   }
 
@@ -455,6 +549,7 @@ class VerseTextState extends State<VerseText> {
       widget.passages != null,
       widget.showHighlightLabels,
       widget.selectionMode,
+      widget.wordSelection,
       widget.needles.length,
       ...widget.needles,
       _passages.length,
@@ -470,7 +565,6 @@ class VerseTextState extends State<VerseText> {
           range['start'],
           range['end'],
           range['color'],
-          range['wholeVerse'],
           if (widget.showHighlightLabels) range['name'],
           if (widget.showHighlightLabels) range['label'],
         ],
@@ -480,12 +574,14 @@ class VerseTextState extends State<VerseText> {
       return _presentation!;
     }
     _presentationInputs = inputs;
+    _hovered.value = null;
     _clearRecognizers();
     _starts.clear();
+    _words.clear();
     final spans = <InlineSpan>[];
     final marks = <VerseMarkerRange>[];
-    final selections = <VerseMarkerRange, List<VerseMarkerRange>>{};
     final notes = <VerseNoteRange>[];
+    final targets = <VerseHoverTarget>[];
     final noteStyle = inheritedStyle.copyWith(
       fontFamily: 'AkribosText',
       fontFamilyFallback: const ['NotoSansHebrew'],
@@ -540,7 +636,7 @@ class VerseTextState extends State<VerseText> {
         studiedStrong: widget.studiedStrong,
       );
       var strokeSeed = 0x811c9dc5;
-      if (passage.selected || passage.highlights.isNotEmpty) {
+      if (passage.highlights.isNotEmpty) {
         final identity =
             '${passage.number ?? ''}:${runs.firstOrNull?.text ?? ''}';
         for (final unit in identity.codeUnits.take(48)) {
@@ -583,22 +679,55 @@ class VerseTextState extends State<VerseText> {
               text: '\u2060$marker',
               semanticsLabel: 'Hinweis ${run.text} öffnen',
               style: noteStyle.copyWith(color: Colors.transparent),
-              recognizer: widget.selectionMode ? null : _tap(openNote),
+              recognizer: widget.selectionMode && !widget.wordSelection
+                  ? null
+                  : _tap(openNote),
             ),
           );
           notes.add(VerseNoteRange(offset + 1, marker, openNote));
+          if (!widget.selectionMode || widget.wordSelection) {
+            targets.add(
+              VerseHoverTarget(
+                offset + 1,
+                offset + 1 + marker.length,
+                raised: true,
+              ),
+            );
+          }
           offset += marker.length + 1;
           continue;
         }
         offset += text.length;
+        final index = run.wordIndex;
+        if (widget.wordSelection && index != null && text.isNotEmpty) {
+          var start = offset - text.length;
+          if (_words.isNotEmpty &&
+              _words.last.passage == passageIndex &&
+              _words.last.index == index) {
+            start = _words.removeLast().start;
+          }
+          _words.add((
+            passage: passageIndex,
+            index: index,
+            start: start,
+            end: offset,
+          ));
+        }
         TapGestureRecognizer? recognizer;
-        if (!widget.selectionMode &&
+        if ((!widget.selectionMode || widget.wordSelection) &&
             run.word != null &&
             passage.onWord != null) {
-          recognizer = _tap(
-            () =>
-                _passages[passageIndex].onWord?.call(run.word!, run.position!),
-          );
+          targets.add(VerseHoverTarget(offset - text.length, offset));
+          final displayWord =
+              widget.wordSelection && index != null && text.isNotEmpty
+              ? _words.last
+              : null;
+          recognizer = _tap(() {
+            if (displayWord != null && !widget.selectionMode) {
+              widget.onTextTap?.call(displayWord);
+            }
+            _passages[passageIndex].onWord?.call(run.word!, run.position!);
+          });
         }
         final searchHit = widget.needles.any(
           (needle) =>
@@ -628,7 +757,6 @@ class VerseTextState extends State<VerseText> {
           ),
         );
       }
-      final firstMark = marks.length;
       // Partial highlights retain the exact stored display-word boundaries.
       for (final range in passage.highlights) {
         final indices = [
@@ -650,18 +778,8 @@ class VerseTextState extends State<VerseText> {
             end,
             color,
             strokeSeed: strokeSeed ^ asInt(range['start']),
-            wholeVerse: range['wholeVerse'] == true,
           ),
         );
-      }
-      if (passage.selected) {
-        final selection = VerseMarkerRange(
-          _starts[passageIndex],
-          offset,
-          colors.onSurface,
-          strokeSeed: strokeSeed,
-        );
-        selections[selection] = marks.sublist(firstMark);
       }
       previousHasLabel = false;
       if (widget.showHighlightLabels) {
@@ -714,12 +832,16 @@ class VerseTextState extends State<VerseText> {
     }
 
     _noteTextPainter.text = notes.isEmpty ? null : noteOverlay(paragraphText);
+    final lift = textScaler.scale(widget.fontSize) * .18;
+    // Touch-only readers never build a hit-test index. Pen/mouse movement
+    // queries the shaped paragraph and only the adjoining interactive ranges.
+    late final hoverIndex = SplayTreeMap<int, VerseHoverTarget>()
+      ..addEntries(targets.map((target) => MapEntry(target.start, target)));
     Widget text = Builder(
       builder: (textContext) => CustomPaint(
         painter: VerseMarkerPainter(
           paragraph: () => paragraph,
           ranges: marks,
-          selections: selections,
           highContrast: highContrast,
           colorEInk: colorEInk,
           filledMarks: filledMarks,
@@ -731,7 +853,9 @@ class VerseTextState extends State<VerseText> {
           paragraph: () => paragraph,
           notes: notes,
           textPainter: _noteTextPainter,
-          lift: textScaler.scale(widget.fontSize) * .18,
+          lift: lift,
+          hovered: _hovered,
+          hoverColor: colors.primary,
         ),
         child: ReaderRichText(
           key: _textKey,
@@ -756,7 +880,7 @@ class VerseTextState extends State<VerseText> {
         final render = paragraph;
         if (render == null) return;
         final local = render.globalToLocal(details.globalPosition);
-        if (widget.selectionMode) {
+        if (widget.selectionMode && !widget.wordSelection) {
           _passages[passageAt(local)].onSelect?.call();
           return;
         }
@@ -772,24 +896,83 @@ class VerseTextState extends State<VerseText> {
             return;
           }
         }
+        if (!widget.wordSelection) return;
+        final hit = wordAt(local, snap: false);
+        if (hit == null && selectNumberAt(local)) return;
+        if (hit != null && widget.selectionMode) {
+          _passages[hit.passage].onSelect?.call();
+        } else {
+          widget.onTextTap?.call(hit);
+        }
       },
-      onLongPressStart: widget.selectable
+      onLongPressStart: widget.selectable || widget.wordSelection
           ? null
           : (details) {
               final render = paragraph;
               if (render == null) return;
-              final passage =
-                  _passages[passageAt(
-                    render.globalToLocal(details.globalPosition),
-                  )];
-              (passage.onSelect ?? passage.onOpen)?.call();
+              selectPassageAt(render.globalToLocal(details.globalPosition));
             },
       child: text,
     );
+    if (targets.isNotEmpty) {
+      void hover(PointerEvent event) {
+        final render = paragraph;
+        if (render == null ||
+            event.down ||
+            (event.kind != PointerDeviceKind.stylus &&
+                event.kind != PointerDeviceKind.mouse)) {
+          return;
+        }
+        final local = render.globalToLocal(event.position);
+        VerseHoverTarget? hit({required bool raised}) {
+          final point = raised ? local.translate(0, lift) : local;
+          final offset = render.getPositionForOffset(point).offset;
+          // The nearest caret can belong to either side of a span boundary.
+          final key = hoverIndex.lastKeyBefore(offset + 1);
+          if (key == null) return null;
+          for (final k in [
+            key,
+            if (key == offset) hoverIndex.lastKeyBefore(key),
+          ]) {
+            final target = k == null ? null : hoverIndex[k];
+            if (target != null &&
+                target.raised == raised &&
+                target.end >= offset &&
+                target.boxes(render).any((box) => box.contains(point))) {
+              return target;
+            }
+          }
+          return null;
+        }
+
+        _hovered.value =
+            (notes.isEmpty ? null : hit(raised: true)) ?? hit(raised: false);
+      }
+
+      text = MouseRegion(
+        onEnter: hover,
+        onExit: (_) => _hovered.value = null,
+        child: Listener(
+          onPointerHover: hover,
+          onPointerDown: (_) => _hovered.value = null,
+          child: text,
+        ),
+      );
+    }
     return _presentation = widget.selectable
         ? SelectionArea(child: text)
         : text;
   }
+}
+
+class VerseHoverTarget {
+  const VerseHoverTarget(this.start, this.end, {this.raised = false});
+  final int start, end;
+  final bool raised;
+
+  Iterable<Rect> boxes(RenderParagraph paragraph) => paragraph
+      .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: end))
+      .map((box) => box.toRect());
 }
 
 class VerseNoteRange {
@@ -807,7 +990,11 @@ class VerseNotePainter extends CustomPainter {
     required this.notes,
     required this.textPainter,
     required this.lift,
-  });
+    this.hovered,
+    this.hoverColor = Colors.black,
+  }) : super(repaint: hovered);
+  final ValueListenable<VerseHoverTarget?>? hovered;
+  final Color hoverColor;
   final RenderParagraph? Function() paragraph;
   final List<VerseNoteRange> notes;
   final TextPainter textPainter;
@@ -829,6 +1016,20 @@ class VerseNotePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final render = paragraph();
     if (render == null) return;
+    final target = hovered?.value;
+    if (target != null) {
+      final pen = Paint()
+        ..color = hoverColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      for (final box in target.boxes(render)) {
+        final bounds = target.raised ? box.translate(0, -lift) : box;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(bounds, const Radius.circular(3)),
+          pen,
+        );
+      }
+    }
     final clip = canvas.getLocalClipBounds();
     if (!notes.any(
       (note) => rectangles(note).any((rect) => rect.overlaps(clip)),
@@ -866,11 +1067,9 @@ class VerseMarkerRange {
     this.end,
     this.color, {
     required this.strokeSeed,
-    this.wholeVerse = false,
   });
   final int start, end, strokeSeed;
   final Color color;
-  final bool wholeVerse;
 }
 
 /// Uses the rendered paragraph itself: shaping, scaling and bidirectional text
@@ -879,7 +1078,6 @@ class VerseMarkerPainter extends CustomPainter {
   VerseMarkerPainter({
     required this.paragraph,
     required this.ranges,
-    this.selections = const {},
     required this.highContrast,
     required this.inkColor,
     this.colorEInk = false,
@@ -890,7 +1088,6 @@ class VerseMarkerPainter extends CustomPainter {
   final Color inkColor;
   final RenderParagraph? Function() paragraph;
   final List<VerseMarkerRange> ranges;
-  final Map<VerseMarkerRange, List<VerseMarkerRange>> selections;
   final bool highContrast, colorEInk, filledMarks, darkBackground;
   final double devicePixelRatio;
 
@@ -1044,11 +1241,7 @@ class VerseMarkerPainter extends CustomPainter {
     final nominalThickness = colorEInk ? 3.0 : 2.0;
     final thickness =
         (nominalThickness * devicePixelRatio).ceil() / devicePixelRatio;
-    final selectedMarks = filledMarks
-        ? const <VerseMarkerRange>{}
-        : selections.values.expand((marks) => marks).toSet();
     for (final range in ranges) {
-      if (selectedMarks.contains(range)) continue;
       final paint = Paint()
         ..color = filledMarks
             ? _fillColor(range.color)
@@ -1065,59 +1258,6 @@ class VerseMarkerPainter extends CustomPainter {
           ),
           paint,
         );
-      }
-    }
-    for (final entry in selections.entries) {
-      final selection = entry.key;
-      final pending = entry.value.isEmpty;
-      final whole = entry.value.where((mark) => mark.wholeVerse).lastOrNull;
-      final paint = Paint()
-        ..color = pending || filledMarks
-            ? (darkBackground ? Colors.white : Colors.black).withValues(
-                alpha: highContrast ? 1 : .68,
-              )
-            : coloredUnderlines && whole != null
-            ? _underlineColor(whole.color)
-            : selection.color;
-      final partials = [
-        if (coloredUnderlines)
-          for (final mark in entry.value)
-            if (!mark.wholeVerse)
-              for (final rect in rectangles(mark))
-                (rect, Paint()..color = _underlineColor(mark.color)),
-      ];
-      for (final (line, rect) in rectangles(selection).indexed) {
-        final path = _strokePath(
-          rect,
-          seed: selection.strokeSeed ^ (line * 0x45d9f3b),
-          thickness: colorEInk ? 2.4 : 1.8,
-        );
-        final dashes = Path();
-        for (var x = rect.left; x < rect.right; x += 7.5) {
-          dashes.addRect(
-            Rect.fromLTRB(
-              x,
-              rect.top,
-              math.min(x + 4, rect.right),
-              rect.bottom + 3,
-            ),
-          );
-        }
-        canvas.save();
-        canvas.clipPath(dashes, doAntiAlias: false);
-        canvas.drawPath(path, paint);
-        // Existing word-range colors occupy their segment of the same stroke.
-        for (final (bounds, color) in partials) {
-          if (!bounds.overlaps(rect)) continue;
-          canvas.save();
-          canvas.clipRect(
-            Rect.fromLTRB(bounds.left, rect.top, bounds.right, rect.bottom + 3),
-            doAntiAlias: false,
-          );
-          canvas.drawPath(path, color);
-          canvas.restore();
-        }
-        canvas.restore();
       }
     }
   }

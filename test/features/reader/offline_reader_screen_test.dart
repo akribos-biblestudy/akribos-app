@@ -86,7 +86,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(focused, isTrue);
     expect(origin(), closeTo(normal, 1));
-    await tester.tap(find.text('Buch und Kapitel · Joh3').hitTestable());
+    await tester.tap(find.text('Buch und Kapitel · Joh 3').hitTestable());
     await tester.pumpAndSettle();
     expect(focused, isFalse);
     expect(origin(), closeTo(normal, 1));
@@ -489,7 +489,7 @@ void main() {
     expect(find.byType(DropdownButtonFormField<int>), findsNothing);
     final chapterThree = find.byKey(const ValueKey('passage-chapter-3'));
     final chapterFive = find.byKey(const ValueKey('passage-chapter-5'));
-    await tester.tap(find.text('Buch und Kapitel · Joh3'));
+    await tester.tap(find.text('Buch und Kapitel · Joh 3'));
     await tester.pumpAndSettle();
     expect(tester.widget<Semantics>(chapterThree).properties.selected, isTrue);
     expect(chapterFive, findsOneWidget);
@@ -498,7 +498,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Johannes 5'), findsOneWidget);
     expect(changes, contains('Bibel:43:5:-'));
-    await tester.tap(find.text('Buch und Kapitel · Joh5'));
+    await tester.tap(find.text('Buch und Kapitel · Joh 5'));
     await tester.pumpAndSettle();
     expect(tester.widget<Semantics>(chapterFive).properties.selected, isTrue);
   });
@@ -521,7 +521,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Johannes 3'), findsOneWidget);
-    final previousCaption = find.text('Buch und Kapitel · Joh3');
+    final previousCaption = find.text('Buch und Kapitel · Joh 3');
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 700));
     // Paint the new position and tap before the pending caption rebuild.
     await tester.pump();
@@ -600,7 +600,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Buch und Kapitel · Joh3'));
+    await tester.tap(find.text('Buch und Kapitel · Joh 3'));
     await tester.pumpAndSettle();
     final chapterThree = find.byKey(const ValueKey('passage-chapter-3'));
     expect(chapterThree.hitTestable(), findsOneWidget);

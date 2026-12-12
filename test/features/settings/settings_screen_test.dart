@@ -260,11 +260,9 @@ void main() {
       final verse = tester.widget<VerseText>(find.byType(VerseText).first);
       verse.onVerseNumber!();
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('verse-action-marks')));
-      await tester.pumpAndSettle();
-      expect(find.text('Zusagen'), findsOneWidget);
-      expect(find.text('Hoffnung'), findsOneWidget);
-      expect(find.text('Verheißung'), findsNothing);
+      expect(find.byTooltip('Zusagen'), findsOneWidget);
+      expect(find.byTooltip('Hoffnung'), findsOneWidget);
+      expect(find.byTooltip('Verheißung'), findsNothing);
       expect(api.actions, isEmpty);
       expect(api.requests, isEmpty);
       expect(tester.takeException(), isNull);
