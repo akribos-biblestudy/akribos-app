@@ -7,6 +7,7 @@ import 'package:akribos_app/core/app_scope.dart';
 import 'package:akribos_app/main.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -122,6 +123,39 @@ Future<AppScope> _start(WidgetTester tester, _SessionApi api) async {
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  testWidgets(
+    'keeps the active reader and notes awake, releases on navigation and pause',
+    (tester) async {
+      const reading = MethodChannel('de.akribos.app/reading');
+      final flags = <bool>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(reading, (call) async {
+        if (call.method == 'setKeepScreenOn') flags.add(call.arguments as bool);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(reading, null));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final scope = await _start(tester, _SessionApi());
+      expect(flags, [true]);
+
+      await scope.open('/menu');
+      await tester.pumpAndSettle();
+      expect(flags, [true, false]);
+
+      await scope.open('/notes?kind=note');
+      await tester.pumpAndSettle();
+      expect(flags, [true, false, true]);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(flags, [true, false, true, false, true]);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(flags.last, isFalse);
+    },
+  );
+
   testWidgets(
     'successful logout clears private retained readers even when bootstrap is offline',
     (tester) async {

@@ -357,3 +357,8 @@ oder zur Leseansicht. Er nutzt den Reader-Kapitelendpunkt und aktualisiert im
 Kapitelcache nur die Markierungen. Eigene Schreibvorgänge und Sitzungswechsel
 verwerfen ältere Abfragen. Ausstehende Abfragen werden bei pausierter App oder
 verlassener Leseansicht nicht mehr angewendet.
+
+Der sichtbare Online-/Offline-Reader und die Notizbibliothek einschließlich
+geöffneter Dokumente halten das Display nur im Vordergrund aktiv. Die Shell
+verwaltet die native Displaysperre zentral, da die einzelnen Tabs beim Wechsel
+eingebunden bleiben. Verlassen der Ansicht, Inaktivität und Dispose geben sie frei.

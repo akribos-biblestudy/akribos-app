@@ -17,6 +17,7 @@ import 'features/collections/collections_screen.dart';
 import 'features/documents/documents_screen.dart';
 import 'features/help/help_screen.dart';
 import 'features/reader/reading_scroll.dart';
+import 'features/reader/reading_screen_awake.dart';
 import 'features/reader/reader_verse_action_bar.dart';
 import 'features/reader/reader_screen.dart';
 import 'features/reader/offline_reader_screen.dart';
@@ -1695,7 +1696,14 @@ class _AppShellState extends State<_AppShell>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ReadingScreenAwake(
+    reading:
+        _offlinePackages != null ||
+        (_ready && (_activeBranch == 0 || _activeBranch == 2)),
+    child: _buildScreen(context),
+  );
+
+  Widget _buildScreen(BuildContext context) {
     if (_offlinePackages != null) {
       return PopScope(
         canPop: !_focusedReading,
