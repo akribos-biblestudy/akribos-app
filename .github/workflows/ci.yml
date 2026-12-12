@@ -29,11 +29,25 @@ jobs:
           cache: true
       - name: Check release guards without credentials or uploads
         run: python3 -m unittest discover -s scripts/tests -v
+      - name: Resolve the independent study prototype
+        working-directory: prototypes/studienwerkstatt
+        run: flutter pub get --enforce-lockfile
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --debug
+      - name: Check study prototype and build its web version
+        working-directory: prototypes/studienwerkstatt
+        run: |
+          flutter analyze --no-pub
+          flutter test --no-pub
+          flutter build web --no-pub --no-web-resources-cdn --no-wasm-dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: werkstatt-web
+          path: prototypes/studienwerkstatt/build/web
+          retention-days: 7
       - name: Check native Android browser and update policies
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest
@@ -60,6 +74,9 @@ jobs:
           flutter-version: '3.47.0'
           cache: true
       - run: xcodebuild -version
+      - name: Resolve the independent study prototype
+        working-directory: prototypes/studienwerkstatt
+        run: flutter pub get --enforce-lockfile
       - run: flutter pub get --enforce-lockfile
       - name: Build unsigned iOS simulator app
         run: flutter build ios --simulator --debug --no-codesign --no-pub
@@ -85,3 +102,14 @@ jobs:
           xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner
           -configuration Debug -destination "platform=iOS Simulator,id=$IOS_TEST_DEVICE"
           -only-testing:RunnerTests CODE_SIGNING_ALLOWED=NO
+
+      - name: Build the study prototype for the iOS simulator
+        working-directory: prototypes/studienwerkstatt
+        run: |
+          flutter build ios --simulator --debug --no-codesign --no-pub
+          ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app werkstatt-ios.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: werkstatt-ios-simulator
+          path: prototypes/studienwerkstatt/werkstatt-ios.zip
+          retention-days: 7
