@@ -1,0 +1,29 @@
+name: studienwerkstatt
+description: "Interaktive Akribos-Konzepte für Lesepläne und Wortmarkierungen."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: AkribosText
+      fonts:
+        - asset: assets/akribos-text-regular.ttf
+  assets:
+    - assets/OFL-Akribos-Text.txt
