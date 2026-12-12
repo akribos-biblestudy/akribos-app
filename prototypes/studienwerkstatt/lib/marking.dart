@@ -489,6 +489,7 @@ class _MarkingState extends State<Marking> {
                             }
                           },
                           child: GestureDetector(
+                            excludeFromSemantics: true,
                             supportedDevices: const {PointerDeviceKind.touch},
                             behavior: HitTestBehavior.opaque,
                             onLongPressStart: (e) {
@@ -496,8 +497,9 @@ class _MarkingState extends State<Marking> {
                               final at = hit(e.globalPosition);
                               if (at != null) start(at);
                             },
-                            onLongPressMoveUpdate: (e) =>
-                                extend(e.globalPosition),
+                            onLongPressMoveUpdate: (e) {
+                              if (!penIsDown) extend(e.globalPosition);
+                            },
                             onLongPressEnd: (_) {
                               if (!penIsDown) endDrag();
                             },

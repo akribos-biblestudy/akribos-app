@@ -288,8 +288,20 @@ class _PlansState extends State<Plans> {
           ),
           FilledButton(
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: uri.toString()));
-              if (ctx.mounted) Navigator.pop(ctx);
+              try {
+                await Clipboard.setData(ClipboardData(text: uri.toString()));
+                if (ctx.mounted) Navigator.pop(ctx);
+              } on PlatformException {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Bitte den Vorlagenlink markieren und kopieren.',
+                      ),
+                    ),
+                  );
+                }
+              }
             },
             child: const Text('Kopieren'),
           ),

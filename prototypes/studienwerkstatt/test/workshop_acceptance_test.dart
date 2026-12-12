@@ -34,6 +34,28 @@ void main() {
       }
     },
   );
+  testWidgets(
+    'word taps use the hit word instead of a merged paragraph button',
+    (tester) async {
+      app.main();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wortmarkierung'));
+      await tester.tap(find.byTooltip('Nächster Entwurf'));
+      await tester.pumpAndSettle();
+      // A semantic tap on the whole reader loses the pointer's actual position in Chromium.
+      // The accessible endpoint controls provide the equivalent screen-reader interaction.
+      final detector = tester.widget<GestureDetector>(
+        find.descendant(
+          of: find.byType(Marking),
+          matching: find.byWidgetPredicate(
+            (w) => w is GestureDetector && w.onLongPressStart != null,
+          ),
+        ),
+      );
+      expect(detector.excludeFromSemantics, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
   for (final kind in [
     PointerDeviceKind.mouse,
     PointerDeviceKind.touch,
