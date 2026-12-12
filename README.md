@@ -164,6 +164,19 @@ keine Fotos von Geräten; private Kontodaten werden dafür nicht verwendet.
 
 ## Lizenz
 
-AGPL-3.0 gemäß [LICENSE](LICENSE). Akribos Text und Noto Sans Hebrew werden lokal mit
-ihren OFL-Lizenzen ausgeliefert. Weitere Paketlizenzen sind über „Über Akribos →
-Open-Source-Lizenzen“ zugänglich. Nutzungsrechte geladener Ressourcen bestimmt der Server.
+Für den App-Code gilt die AGPL-3.0 gemäß [LICENSE](LICENSE). Nutzungsrechte geladener
+Ressourcen bestimmt der Server.
+
+Der native Reader verwendet online und offline **Akribos Text 2.000**. Die Schrift
+kombiniert lateinische Buchstaben aus Source Serif 4 mit polytonischem Griechisch
+aus Gentium Book. Hebräisch verwendet weiterhin Noto Sans Hebrew. Beide Schriftfamilien
+stehen unter der SIL Open Font License 1.1. Die vollständigen Hinweise stehen unter
+„Mehr → Über Akribos → Open-Source-Lizenzen“ und in den Dateien
+[OFL-Akribos-Text.txt](assets/fonts/OFL-Akribos-Text.txt) und
+[OFL-Noto-Sans-Hebrew.txt](assets/fonts/OFL-Noto-Sans-Hebrew.txt).
+
+Die sechs TTF-Schnitte für 400, 600 und 700 in aufrechter und kursiver Form sowie
+den zugehörigen Lizenztext übernehmen wir unverändert aus `data/fonts/pdf/` des
+Webprojekts. Dort liegen auch das SHA-256-Manifest und die
+[Anleitung zum Schriftbau](https://github.com/akribos-biblestudy/akribos/blob/main/docs/typography.md).
+Der eingebettete Notizeditor erhält seine Schriften mit der Webanwendung.

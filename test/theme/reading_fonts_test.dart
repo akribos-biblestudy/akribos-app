@@ -43,7 +43,16 @@ void main() {
       expect(text, contains('SIL OPEN FONT LICENSE Version 1.1'));
       expect(text, contains('DISCLAIMER'));
     }
-    expect(notices['Akribos Text'], contains('SIL Global'));
+    expect(
+      notices['Akribos Text'],
+      allOf(
+        contains('Adobe'),
+        contains('Source'),
+        contains('SIL Global'),
+        contains('Gentium'),
+        contains('Akribos contributors'),
+      ),
+    );
     expect(notices['Noto Sans Hebrew'], contains('Noto Project Authors'));
   });
 }
