@@ -16,6 +16,19 @@ class NewsScreen extends StatefulWidget {
 
 class _NewsScreenState extends State<NewsScreen> {
   bool _saving = false;
+  final _linkedEntry = GlobalKey();
+  bool _positioned = false;
+
+  void _positionLinkedEntry() {
+    if (_positioned) return;
+    _positioned = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final anchor = _linkedEntry.currentContext;
+      if (mounted && anchor != null) {
+        Scrollable.ensureVisible(anchor, alignment: 0.05);
+      }
+    });
+  }
 
   Future<void> _submit(
     String action,
@@ -46,6 +59,10 @@ class _NewsScreenState extends State<NewsScreen> {
     path: widget.path,
     builder: (context, data, reload) {
       final entries = asMaps(data['entries']);
+      final target = Uri.parse(widget.path).queryParameters['entry'];
+      if (target != null && entries.any((entry) => entry['id'] == target)) {
+        _positionLinkedEntry();
+      }
       final page = asInt(data['pageNumber'], 1);
       final pages = asInt(data['pageCount'], 1);
       final scope = AppScope.of(context);
@@ -75,6 +92,9 @@ class _NewsScreenState extends State<NewsScreen> {
             const Text('Hier sind noch keine Neuigkeiten erschienen.'),
           for (final entry in entries) ...[
             SectionCard(
+              key: target != null && target == entry['id']
+                  ? _linkedEntry
+                  : null,
               title: asString(entry['title']),
               children: [
                 if (DateTime.tryParse(asString(entry['publishedAt']))
