@@ -172,8 +172,9 @@ class _NewsApi extends _SeedApi {
   @override
   Future<ApiResult> action(String path, String action, Json fields) async {
     if (path != '/news') return super.action(path, action, fields);
-    if (action == 'read' && fields['id'] == 'announcement')
+    if (action == 'read' && fields['id'] == 'announcement') {
       _seed['unreadNews'] = null;
+    }
     if (action == 'subscription') subscribed = fields['subscribed'] == 'true';
     newsWrites.add(action);
     return ApiResult(type: 'success', status: 200, data: {'ok': true});
