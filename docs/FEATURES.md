@@ -25,7 +25,7 @@ und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand st
 | Öffentlich Geteiltes | Öffentliche Sammlungen und veröffentlichte Notizen lesen, Links teilen/öffnen; Links erweitern keine Leserechte |
 | Konto | E-Mail-Code, Passwort mit System-Autofill, erhaltene gültige Anmeldung bei App-Updates, Bestätigungs-/Rücksetzlinks, Profil, Passwort und Abmelden über das Personen-Icon |
 | Einstellungen | Darstellung, E-Ink, Textdarstellung; nach Anmeldung Leseschrift, Standardbibel und Markierungsfarben; Schrift und Stiländerungen aktualisieren den Reader bei gleicher Lesestelle |
-| Mehr | Sammlungen, Einstellungen, Hilfeplatzhalter und Über Akribos mit Open-Source-Lizenzen |
+| Mehr | Sammlungen, Einstellungen, Hilfeplatzhalter und Über Akribos mit Open-Source-Lizenzen für Pakete und die lokal gebündelten Schriften |
 | Version und Updates | Tatsächlich installierte Version/Build in Einstellungen und Über Akribos; automatische sowie manuelle Store-Prüfung, schließbarer Hinweis und freiwilliges Öffnen des Stores nach Speicherung; Google Play und öffentliche App-Store-Listung |
 | Hilfe | Lokaler Platzhalter; eigenständige App-Anleitungen folgen nach Fertigstellung, siehe [TODO.md](TODO.md) |
 
