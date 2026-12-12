@@ -357,3 +357,7 @@ oder zur Leseansicht. Er nutzt den Reader-Kapitelendpunkt und aktualisiert im
 Kapitelcache nur die Markierungen. Eigene Schreibvorgänge und Sitzungswechsel
 verwerfen ältere Abfragen. Ausstehende Abfragen werden bei pausierter App oder
 verlassener Leseansicht nicht mehr angewendet.
+
+For signed-in accounts, server bootstrap field `unreadNews` enables the native
+news archive, account-level read receipts and newsletter preference. Older servers
+omit the field. Read and subscription changes are separate explicit actions.

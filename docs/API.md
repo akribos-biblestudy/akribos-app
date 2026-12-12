@@ -246,3 +246,15 @@ Navigationsliste sofort und aktualisiert sie im Hintergrund. Die App lädt die
 Liste eines sichtbaren Werks ohne Cache beim Lesen vor. 401, 403 und 404
 verwerfen die gespeicherte Liste. Heruntergeladene Werke beziehen die verfügbaren
 Kapitel direkt aus ihrem Offline-Paket.
+
+## Neuigkeiten
+
+Ein unterstützender Server liefert im Bootstrap `unreadNews` als `null` oder
+`{id, title}`. Angemeldete Konten öffnen das native Archiv über „Mehr“ oder den
+Hinweis. Die Seite `/news` liefert `entries` mit `id, title, body, publishedAt, read`
+sowie `newsletterSubscribed`. Die Aktion `read` erhält die Beitrags-ID, die Aktion
+`subscription` den String `true` oder `false` im Feld `subscribed`. Der Lesestand und
+die E-Mail-Auswahl gehören zum Konto und werden nach bestätigten Änderungen neu geladen.
+Das Archiv blättert mit `?page=` über `pageNumber` und `pageCount`. Der Hinweis
+öffnet mit `?entry=` die Seite des ungelesenen Beitrags. Eingehende App-Links
+auf `/newsletter/unsubscribe` öffnen die öffentliche Bestätigung im Browser.
