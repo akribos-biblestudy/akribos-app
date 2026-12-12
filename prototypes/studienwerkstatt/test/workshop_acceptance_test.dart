@@ -86,7 +86,7 @@ void main() {
         await tester.tap(find.text('Übernehmen'));
         await tester.pumpAndSettle();
       }
-      expect(find.text('1 Markierungen'), findsOneWidget);
+      expect(find.text('1 Markierung'), findsOneWidget);
       await tester.tap(find.byTooltip('Rückgängig'));
       await tester.pumpAndSettle();
       expect(find.text('0 Markierungen'), findsOneWidget);

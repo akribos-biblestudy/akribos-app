@@ -28,6 +28,7 @@ class Plan {
   String name, unit;
   int from, to, amount;
   bool weighted;
+  bool paused = false;
   DateTime start;
   String? reminder;
   final done = <int>{};

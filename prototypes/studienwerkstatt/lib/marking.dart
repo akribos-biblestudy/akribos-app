@@ -167,6 +167,7 @@ class _MarkingState extends State<Marking> {
     autoScroll = null;
     dragPosition = null;
     pointer = null;
+    penIsDown = false;
   }
 
   void nudge(int d) {
@@ -231,6 +232,7 @@ class _MarkingState extends State<Marking> {
     ),
   );
   int? gripPointer;
+  bool penIsDown = false;
   Widget paragraph(int v) {
     final text = TextSpan(
       style: const TextStyle(
@@ -305,6 +307,7 @@ class _MarkingState extends State<Marking> {
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerDown: (e) {
+                    if (penIsDown && e.kind == PointerDeviceKind.touch) return;
                     gripPointer = e.pointer;
                     setState(
                       () => beginHandle = begin
@@ -438,7 +441,11 @@ class _MarkingState extends State<Marking> {
                         child: Listener(
                           behavior: HitTestBehavior.opaque,
                           onPointerDown: (e) {
-                            if (gripPointer == e.pointer) return;
+                            if (gripPointer == e.pointer ||
+                                (penIsDown &&
+                                    e.kind == PointerDeviceKind.touch)) {
+                              return;
+                            }
                             if (pointer != null && pointer != e.pointer) {
                               cancel();
                               return;
@@ -448,6 +455,7 @@ class _MarkingState extends State<Marking> {
                             final at = hit(e.position);
                             if (at == null) return;
                             pointer = e.pointer;
+                            penIsDown = e.kind == PointerDeviceKind.stylus;
                             selectAt(
                               e.position,
                               pen: e.kind == PointerDeviceKind.stylus,
@@ -484,17 +492,19 @@ class _MarkingState extends State<Marking> {
                             supportedDevices: const {PointerDeviceKind.touch},
                             behavior: HitTestBehavior.opaque,
                             onLongPressStart: (e) {
-                              if (gripPointer != null) return;
+                              if (gripPointer != null || penIsDown) return;
                               final at = hit(e.globalPosition);
                               if (at != null) start(at);
                             },
                             onLongPressMoveUpdate: (e) =>
                                 extend(e.globalPosition),
-                            onLongPressEnd: (_) => endDrag(),
+                            onLongPressEnd: (_) {
+                              if (!penIsDown) endDrag();
+                            },
                             onTapUp: (e) {
                               if (anchor != null &&
                                   (widget.variant == 1 || pickingEnd)) {
-                                if (gripPointer != null) return;
+                                if (gripPointer != null || penIsDown) return;
                                 final at = hit(e.globalPosition);
                                 if (at != null) {
                                   moveTo(at);
@@ -535,7 +545,7 @@ class _MarkingState extends State<Marking> {
               children: [
                 if (active) ...[
                   Text(
-                    '${ref(left)} bis ${ref(right)} · ${right - left + 1} Wörter',
+                    '${ref(left)} bis ${ref(right)} · ${right == left ? '1 Wort' : '${right - left + 1} Wörter'}',
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
                   Wrap(
@@ -588,7 +598,11 @@ class _MarkingState extends State<Marking> {
                         child: const Text('Übernehmen'),
                       ),
                     ] else
-                      Text('${saved.length} Markierungen'),
+                      Text(
+                        saved.length == 1
+                            ? '1 Markierung'
+                            : '${saved.length} Markierungen',
+                      ),
                     if (undo != null)
                       IconButton(
                         tooltip: 'Rückgängig',

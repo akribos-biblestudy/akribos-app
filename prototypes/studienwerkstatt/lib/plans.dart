@@ -408,9 +408,17 @@ class _PlansState extends State<Plans> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(p.name, style: Theme.of(context).textTheme.titleMedium),
-                schedule(p, interactive: true),
+                if (p.paused)
+                  Text('Pausiert · ${p.done.length} Einheiten gelesen')
+                else
+                  schedule(p, interactive: true),
                 Wrap(
                   children: [
+                    TextButton.icon(
+                      icon: Icon(p.paused ? Icons.play_arrow : Icons.pause),
+                      onPressed: () => change(() => p.paused = !p.paused),
+                      label: Text(p.paused ? 'Fortsetzen' : 'Pausieren'),
+                    ),
                     TextButton.icon(
                       icon: const Icon(Icons.share_outlined),
                       onPressed: () => share(p),
@@ -418,19 +426,24 @@ class _PlansState extends State<Plans> {
                     ),
                     TextButton.icon(
                       icon: const Icon(Icons.notifications_none),
-                      onPressed: () async {
-                        if (p.reminder != null) {
-                          change(() => p.reminder = null);
-                          return;
-                        }
-                        final t = await showTimePicker(
-                          context: context,
-                          initialTime: const TimeOfDay(hour: 8, minute: 0),
-                        );
-                        if (mounted && t != null) {
-                          change(() => p.reminder = t.format(context));
-                        }
-                      },
+                      onPressed: p.paused
+                          ? null
+                          : () async {
+                              if (p.reminder != null) {
+                                change(() => p.reminder = null);
+                                return;
+                              }
+                              final t = await showTimePicker(
+                                context: context,
+                                initialTime: const TimeOfDay(
+                                  hour: 8,
+                                  minute: 0,
+                                ),
+                              );
+                              if (mounted && t != null) {
+                                change(() => p.reminder = t.format(context));
+                              }
+                            },
                       label: Text(
                         p.reminder == null
                             ? 'Erinnerung testen'
@@ -439,7 +452,7 @@ class _PlansState extends State<Plans> {
                     ),
                   ],
                 ),
-                if (p.reminder != null)
+                if (p.reminder != null && !p.paused)
                   const Text(
                     'Erinnerung simuliert · keine Zustellung in der Vorschau.',
                   ),
