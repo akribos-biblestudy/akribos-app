@@ -11,11 +11,13 @@ import 'core/api_client.dart';
 import 'core/app_scope.dart';
 import 'core/app_updates.dart';
 import 'core/deep_link.dart';
+import 'core/operator_browser.dart';
 import 'features/account/account_screen.dart';
 import 'features/account/auth_screen.dart';
 import 'features/collections/collections_screen.dart';
 import 'features/documents/documents_screen.dart';
 import 'features/help/help_screen.dart';
+import 'features/news/news_screen.dart';
 import 'features/reader/reading_scroll.dart';
 import 'features/reader/reader_verse_action_bar.dart';
 import 'features/reader/reader_screen.dart';
@@ -434,6 +436,12 @@ class _AppShellState extends State<_AppShell>
         (uri) {
           final path = appLinkPath(uri, widget.api.origin);
           if (path == null) return;
+          if (Uri.parse(path).path == '/newsletter/unsubscribe') {
+            unawaited(
+              _openNewsletterConfirmation(widget.api.origin.resolve(path)),
+            );
+            return;
+          }
           if (_ready) {
             _open(path);
           } else {
@@ -455,6 +463,16 @@ class _AppShellState extends State<_AppShell>
     if (!_started) {
       _started = true;
       _start();
+    }
+  }
+
+  Future<void> _openNewsletterConfirmation(Uri uri) async {
+    try {
+      await openOperatorPage(uri);
+    } catch (_) {
+      if (mounted) {
+        showError(context, 'Bitte öffne den Abmeldelink in deinem Browser.');
+      }
     }
   }
 
@@ -1186,7 +1204,7 @@ class _AppShellState extends State<_AppShell>
     final p = Uri.parse(path).path;
     return p == '/' ||
         !RegExp(
-          r'^/(search|G\d|H\d|notes|sermons|lists|l/|invites|account|login|logout|register|password-reset|admin|help|menu|settings|offline|workspaces|datenschutz|impressum|about|api)',
+          r'^/(search|G\d|H\d|notes|sermons|lists|l/|invites|account|login|logout|register|password-reset|admin|news|help|menu|settings|offline|workspaces|datenschutz|impressum|about|api)',
         ).hasMatch(p);
   }
 
@@ -1773,6 +1791,7 @@ class _AppShellState extends State<_AppShell>
       );
     }
     final user = asMap(widget.api.bootstrap['user']);
+    final unreadNews = asMap(widget.api.bootstrap['unreadNews']);
     final scheme = Theme.of(context).colorScheme;
     final readerVisible = _ready && _activeBranch == 0;
     final readingTitle = ValueListenableBuilder(
@@ -1918,6 +1937,30 @@ class _AppShellState extends State<_AppShell>
                       bottom: false,
                       child: Column(
                         children: [
+                          if (_ready &&
+                              user.isNotEmpty &&
+                              unreadNews.isNotEmpty &&
+                              !_focusedReading &&
+                              Uri.parse(_path).path != '/news')
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.campaign_outlined),
+                              title: const Text('Neu bei Akribos'),
+                              subtitle: Text(
+                                asString(unreadNews['title']),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _open(
+                                Uri(
+                                  path: '/news',
+                                  queryParameters: {
+                                    'entry': asString(unreadNews['id']),
+                                  },
+                                ).toString(),
+                              ),
+                            ),
                           if (_ready && !readerVisible)
                             ReadingChrome(
                               visible: !_focusedReading,
@@ -2037,6 +2080,7 @@ class _AppShellState extends State<_AppShell>
   Widget _screen(BuildContext context, String path) {
     final route = Uri.parse(path).path;
     if (route == '/menu') return _menu(context);
+    if (route == '/news') return NewsScreen(path: path);
     if (route == '/settings') {
       return SettingsScreen(
         readerController: _readerController,
@@ -2087,6 +2131,9 @@ class _AppShellState extends State<_AppShell>
           ('/lists', 'Sammlungen', Icons.collections_bookmark_outlined),
           ('/settings', 'Einstellungen', Icons.settings_outlined),
           ('/offline', 'Offline-Werke', Icons.offline_bolt_outlined),
+          if (asMap(widget.api.bootstrap['user']).isNotEmpty &&
+              widget.api.bootstrap.containsKey('unreadNews'))
+            ('/news', 'Neuigkeiten', Icons.campaign_outlined),
           ('/help', 'Hilfe & Anleitungen', Icons.help_outline),
           ('/about', 'Über Akribos', Icons.info_outline),
         ])

@@ -140,8 +140,79 @@ class _SeedApi extends AppApi {
   };
 }
 
+class _NewsApi extends _SeedApi {
+  _NewsApi() {
+    _seed['user'] = {'id': 'reader'};
+    _seed['unreadNews'] = {'id': 'announcement', 'title': 'Neue Werkzeuge'};
+  }
+  bool subscribed = false;
+  final newsWrites = <String>[];
+
+  @override
+  Future<Json> page(String path) async {
+    if (Uri.parse(path).path != '/news') return super.page(path);
+    pageCalls.add(path);
+    final second = path.endsWith('page=2');
+    return {
+      'entries': [
+        {
+          'id': 'announcement',
+          'title': second ? 'Archivbeitrag' : 'Neue Werkzeuge',
+          'body': 'Die neuen Funktionen im Detail.',
+          'publishedAt': '2026-12-10T12:00:00Z',
+          'read': _seed['unreadNews'] == null,
+        },
+      ],
+      'newsletterSubscribed': subscribed,
+      'pageNumber': second ? 2 : 1,
+      'pageCount': 2,
+    };
+  }
+
+  @override
+  Future<ApiResult> action(String path, String action, Json fields) async {
+    if (path != '/news') return super.action(path, action, fields);
+    if (action == 'read' && fields['id'] == 'announcement') {
+      _seed['unreadNews'] = null;
+    }
+    if (action == 'subscription') subscribed = fields['subscribed'] == 'true';
+    newsWrites.add(action);
+    return ApiResult(type: 'success', status: 200, data: {'ok': true});
+  }
+}
+
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  testWidgets(
+    'news hint opens the signed-in archive and writes only on request',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _NewsApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neu bei Akribos'));
+      await tester.pumpAndSettle();
+      expect(api.pageCalls, contains('/news?entry=announcement'));
+      expect(api.newsWrites, isEmpty);
+      await tester.tap(find.text('Newsletter per E-Mail'));
+      await tester.pumpAndSettle();
+      expect(api.subscribed, isTrue);
+      await tester.tap(find.text('Als gelesen markieren'));
+      await tester.pumpAndSettle();
+      expect(find.text('Als gelesen markieren'), findsNothing);
+      expect(api.newsWrites, ['subscription', 'read']);
+      await tester.ensureVisible(find.byTooltip('Nächste Seite'));
+      await tester.tap(find.byTooltip('Nächste Seite'));
+      await tester.pumpAndSettle();
+      expect(find.text('Archivbeitrag'), findsOneWidget);
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
+      expect(find.text('Neu bei Akribos'), findsNothing);
+      expect(find.text('Neuigkeiten'), findsOneWidget);
+    },
+  );
+
   test('deep links are confined to the configured server', () {
     final server = Uri.parse('https://akribos.de');
     expect(

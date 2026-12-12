@@ -62,3 +62,6 @@ Scrollen und Touch auf einem bestimmten Boox-Modell angenehm sind, muss am Gerä
 Die nativen Einstellungen unter „Mehr“ bündeln Darstellung, Textdarstellung und nach Anmeldung
 Leseschrift, Standardbibel sowie Markierungsfarben. Konto/Profil/Passwort sind über das Personen-Icon
 erreichbar; mobile API-Schlüsselverwaltung und ein weiterer Konto-Eintrag unter „Mehr“ entfallen.
+
+Angemeldete Nutzer sehen neue Veröffentlichungen im Hinweis „Neu bei Akribos“
+und finden das Archiv sowie ihre Newsletter-Einstellung unter Mehr → Neuigkeiten.
