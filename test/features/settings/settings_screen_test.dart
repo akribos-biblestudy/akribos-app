@@ -24,6 +24,26 @@ class _SettingsApi extends ReaderApi {
   ];
 
   @override
+  Future<dynamic> send(String method, String path, {dynamic data}) async {
+    // Account startup also reads the plan library. Keep every mutation visible
+    // in ReaderApi.requests so settings still cannot write to the reader.
+    if (method == 'POST' &&
+        path == '/api/reading-plans' &&
+        data is Json &&
+        data['owner'] == 'reader' &&
+        data['changes'] is List &&
+        (data['changes'] as List).isEmpty) {
+      return {
+        'owner': 'reader',
+        'through': data['after'],
+        'revision': 0,
+        'library': {'plans': [], 'active': null},
+      };
+    }
+    return super.send(method, path, data: data);
+  }
+
+  @override
   Future<Json> loadBootstrap() async {
     bootstrap = {
       ...bootstrap,
