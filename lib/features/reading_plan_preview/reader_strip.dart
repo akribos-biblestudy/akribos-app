@@ -69,7 +69,7 @@ class ReadingPlanStrip extends StatelessWidget {
       await onDetails(plan.id);
     }
     if (choice == 'done') {
-      await shelf.change(() => plan.setDone(entry.day, true));
+      await shelf.mark(plan.id, entry.day, true);
     }
   }
 

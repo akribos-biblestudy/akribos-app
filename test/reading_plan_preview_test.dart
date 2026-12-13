@@ -27,11 +27,9 @@ void main() {
     );
     final month = Plan('Monat', 0, 1, 1, 'Monate', true, DateTime(2024, 1, 31));
     expect(month.days, 29);
-    await shelf.change(() {
-      shelf.plans.addAll([a, b]);
-      shelf.selectedId = b.id;
-      b.setDone(0, true);
-    });
+    await shelf.add(a);
+    await shelf.add(b);
+    await shelf.mark(b.id, 0, true);
     final restored = PlanShelf(server, 'tester');
     await restored.ready;
     expect(restored.current!.id, b.id);
@@ -43,7 +41,7 @@ void main() {
     await Future.wait([guest.ready, otherOrigin.ready]);
     expect(guest.plans, isEmpty);
     expect(otherOrigin.plans, isEmpty);
-    await restored.change(() => restored.byId(b.id)!.paused = true);
+    await restored.pause(b.id, true);
     expect(restored.current!.id, a.id);
     for (final value in [shelf, restored, guest, otherOrigin]) {
       value.dispose();
@@ -73,7 +71,7 @@ void main() {
       );
       expect(find.text('Details'), findsNothing);
       final plan = Plan('Test', 0, 1, 2, 'Tage', false, DateTime.now());
-      await shelf.change(() => shelf.plans.add(plan));
+      await shelf.add(plan);
       reader.updateReference({'book': 1, 'chapter': 1});
       await tester.pumpAndSettle();
       expect(find.text('Details'), findsOneWidget);
@@ -307,7 +305,7 @@ void main() {
       );
       plan.setDone(0, true, at: DateTime(2026, 11, 5, 8, 45));
       final opened = <int>[];
-      await shelf.change(() => shelf.plans.add(plan));
+      await shelf.add(plan);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(

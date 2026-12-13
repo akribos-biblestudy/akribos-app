@@ -271,3 +271,19 @@ die E-Mail-Auswahl gehören zum Konto und werden nach bestätigten Änderungen n
 Das Archiv blättert mit `?page=` über `pageNumber` und `pageCount`. Der Hinweis
 öffnet mit `?entry=` die Seite des ungelesenen Beitrags. Eingehende App-Links
 auf `/newsletter/unsubscribe` öffnen die öffentliche Bestätigung im Browser.
+
+## Lesepläne
+
+`POST /api/reading-plans` verwendet die aktuelle Sitzung, den Origin und die Kontokennung
+`owner` als zusätzliche Prüfung. Der lokale Reader-Modus bleibt aktiv. Gäste senden keine Pläne.
+Eine zufällige Kennung `client` gehört zur lokalen Kopie je Server und Konto. Die App speichert
+diese zusammen mit dem letzten bestätigten Zähler `after`, der Kontoversion `revision` und
+noch ausstehenden Änderungen im bisherigen geschützten Speicher.
+
+`changes` ist beim Abruf leer. Die App sendet explizite Änderungen (`add`, `pause`, `select`,
+`mark`), der Server bestätigt sie mit `through`. Ein gezähltes Paket darf mit derselben Kennung
+erneut übermittelt werden. Die App übernimmt `library` erst nach Bestätigung aller lokalen
+Änderungen. Erfolgt in der Zwischenzeit eine Abmeldung, werden Antworten verworfen. Gelöschte
+Pläne verschwinden auch auf dem Gerät. Der Browser und die App verwenden im Protokoll
+Abschnittsindizes. Die App rechnet sie in beide Richtungen mit dem konkreten Lesekalender um.
+Der Abgleich erfolgt beim Öffnen, bei Änderungen, im Vordergrund alle 45 Sekunden und manuell.

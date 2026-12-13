@@ -369,6 +369,16 @@ class _AppShellState extends State<_AppShell>
 
   final _readerController = ReaderController();
   PlanShelf? _planShelf;
+  Timer? _planRefresh;
+  void _pollPlans(bool visible) {
+    _planRefresh?.cancel();
+    if (visible && _planShelf?.owner != null) {
+      _planRefresh = Timer.periodic(const Duration(seconds: 45), (_) {
+        if (_offlinePackages == null) unawaited(_planShelf?.refresh());
+      });
+    }
+  }
+
   Future<void> _planDetails(String id) {
     final path = Uri(
       path: '/leseplaene',
@@ -382,7 +392,7 @@ class _AppShellState extends State<_AppShell>
     final shelf = _planShelf;
     if (shelf == null || !identical(shelf.byId(plan.id), plan)) return;
     if (shelf.selectedId != plan.id) {
-      await shelf.change(() => shelf.selectedId = plan.id);
+      await shelf.select(plan.id);
     }
     if (!mounted || !identical(shelf, _planShelf)) return;
     final chapter = preview.chapters[index];
@@ -1039,6 +1049,7 @@ class _AppShellState extends State<_AppShell>
           .hasMatch(Uri.parse(_path).path);
 
   void _invalidatePrivateBranches({bool preserveAuthForm = false}) {
+    _planRefresh?.cancel();
     _planShelf?.dispose();
     _planShelf = null;
     final preserve = preserveAuthForm && _activeBranch == 3 && _isAuthPath;
@@ -1210,7 +1221,14 @@ class _AppShellState extends State<_AppShell>
         if (_activeBranch == 0) _path = '/';
       }
       _sessionOwner = owner;
-      _planShelf ??= PlanShelf(widget.api.origin, owner.isEmpty ? null : owner);
+      _planShelf ??= PlanShelf(
+        widget.api.origin,
+        owner.isEmpty ? null : owner,
+        transport: (data) =>
+            widget.api.send('POST', '/api/reading-plans', data: data),
+      );
+      unawaited(_planShelf!.refresh());
+      _pollPlans(true);
       _notesChapterEnabled = notesChapterEnabled;
       if (_readerFontScale == null || ownerChanged || refreshReader) {
         _readerFontScale = fontScale;
@@ -1322,6 +1340,9 @@ class _AppShellState extends State<_AppShell>
       final request = ++_navigationRequest;
       if (!await _flushBranch()) return;
       if (!mounted || request != _navigationRequest) return;
+      if (Uri.parse(target).path == '/leseplaene') {
+        unawaited(_planShelf?.refresh());
+      }
       final isSearch = Uri.parse(target).path == '/search';
       ReaderSearchResource? searchResource;
       if (isSearch) {
@@ -1413,6 +1434,7 @@ class _AppShellState extends State<_AppShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _pollPlans(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       unawaited(_applyReadingSystemUi(true));
     }
@@ -1688,6 +1710,7 @@ class _AppShellState extends State<_AppShell>
     _readingLocationAnimation.dispose();
     _readerController.verseSelection.removeListener(_onVerseSelectionChanged);
     _readerController.dispose();
+    _planRefresh?.cancel();
     _planShelf?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
