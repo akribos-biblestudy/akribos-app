@@ -26,10 +26,7 @@ class ReadingPlansPreview extends StatelessWidget {
       MaterialPageRoute(builder: (_) => CreateReadingPlan(initial: initial)),
     );
     if (plan == null || !context.mounted) return;
-    await shelf.change(() {
-      shelf.plans.insert(0, plan);
-      shelf.selectedId = plan.id;
-    });
+    await shelf.add(plan);
     if (context.mounted) await onDetails(plan.id);
   }
 
@@ -71,6 +68,24 @@ class ReadingPlansPreview extends StatelessWidget {
                     const Tab(text: 'Verlauf'),
                   ],
                 ),
+                if (shelf.connected)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: shelf.refresh,
+                      icon: Icon(
+                        shelf.offline ? Icons.cloud_off_outlined : Icons.sync,
+                        size: 17,
+                      ),
+                      label: Text(
+                        shelf.offline
+                            ? 'Abgleich ausstehend · Erneut versuchen'
+                            : shelf.pending
+                            ? 'Änderungen werden übertragen …'
+                            : 'Jetzt abgleichen',
+                      ),
+                    ),
+                  ),
                 if (shelf.problem case final message?)
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -101,6 +116,33 @@ class ReadingPlansPreview extends StatelessWidget {
     final theme = Theme.of(context);
     return PageBody(
       children: [
+        if (shelf.hasGuestPlans)
+          OutlinedButton.icon(
+            onPressed: () async {
+              final take = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Gastpläne übernehmen?'),
+                  content: const Text(
+                    'Die Gastpläne auf diesem Gerät werden mit ihrem Verlauf in dein Konto verschoben.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Abbrechen'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Übernehmen'),
+                    ),
+                  ],
+                ),
+              );
+              if (take == true && context.mounted) await shelf.takeGuest();
+            },
+            label: const Text('Gastpläne übernehmen'),
+            icon: const Icon(Icons.person_add_alt),
+          ),
         if (shelf.plans.isNotEmpty) ...[
           for (final plan in shelf.plans) _planCard(context, plan),
           const SizedBox(height: 20),
@@ -121,7 +163,9 @@ class ReadingPlansPreview extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'Dein Fortschritt bleibt auf diesem Gerät.',
+          shelf.owner == null
+              ? 'Als Gast speicherst du deine Pläne nur auf diesem Gerät.'
+              : 'Deine Pläne und dein Fortschritt werden mit deinem Konto abgeglichen.',
           style: theme.textTheme.bodySmall,
           textAlign: TextAlign.center,
         ),
@@ -242,10 +286,7 @@ class ReadingPlansPreview extends StatelessWidget {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Plan fortsetzen'),
-                  onPressed: () => shelf.change(() {
-                    plan.paused = false;
-                    shelf.selectedId = plan.id;
-                  }),
+                  onPressed: () => shelf.pause(plan.id, false),
                 )
               else
                 Card(
@@ -281,7 +322,7 @@ class ReadingPlansPreview extends StatelessWidget {
                   Text('Leseeinheiten', style: theme.textTheme.titleLarge),
                   if (next >= 0 && !plan.paused)
                     TextButton(
-                      onPressed: () => shelf.change(() => plan.paused = true),
+                      onPressed: () => shelf.pause(plan.id, true),
                       child: const Text('Pausieren'),
                     ),
                 ],
@@ -300,7 +341,7 @@ class ReadingPlansPreview extends StatelessWidget {
                   ? theme.colorScheme.primary
                   : theme.colorScheme.onSurfaceVariant,
             ),
-            onPressed: () => shelf.change(() => plan.setDone(entry.day, !done)),
+            onPressed: () => shelf.mark(plan.id, entry.day, !done),
           ),
           title: Text(span(entry.first, entry.last)),
           subtitle: Text(planDate(plan.dateAt(entry.day))),

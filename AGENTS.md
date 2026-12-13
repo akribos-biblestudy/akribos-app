@@ -413,13 +413,20 @@ gemalten Position getroffen. Hover malt ausschließlich den Rückmelderahmen;
 Tippen, Versauswahl, gespeicherte Markierungen und die Textgeometrie bleiben
 in der Verantwortung ihrer bisherigen Abläufe.
 
-## Gerätelokale Lesepläne
+## Lesepläne und gemeinsamer Lesefortschritt
 
 „Mehr → Lesepläne“ öffnet die Planung und den Verlauf. Die Implementierung unter
 `lib/features/reading_plan_preview/` verwendet weiterhin den ursprünglichen
 Speicherschlüssel `akribos.review.plans.v1.…`. Der Name gehört zum Speicherformat.
-Änderungen daran erfordern eine Migration der vorhandenen Pläne. Es gibt keinen
-Abgleich mit dem Browser oder anderen Geräten.
+Änderungen daran erfordern eine Migration der vorhandenen Pläne. Angemeldete Konten gleichen
+Pläne und Fortschritt über `POST /api/reading-plans` ab. Beim ersten Laden werden bestehende
+Kontopläne einschließlich Verlauf automatisch zur Übernahme vorgemerkt. Gäste bleiben getrennt
+und können ihre Pläne nach der Anmeldung ausdrücklich ins Konto verschieben. `PlanQueue`
+speichert Änderungen mit fortlaufenden Bestätigungen zusammen mit der lokalen Kopie. Nur
+explizite Zielzustände senden. Kein wiederholtes Umschalten bei einem zweiten Versuch und
+keine Übernahme einer verspäteten Antwort nach Konto- oder Serverwechsel.
+`sync.dart` übersetzt die lokalen Kalendertag-Abstände in nullbasierte Abschnittsindizes.
+Datum ohne Uhrzeit für den Start und UTC für tatsächliche Lesezeitpunkte verwenden.
 Nur laufende Pläne erscheinen in der normalen Bibelansicht. Die Tagesstelle
 verwendet `setTabReference` für die aktive Bibel bzw. `openBibleReference` aus einem
 anderen Werk. Das Lesen ändert den Fortschritt erst nach Auswahl von „Als gelesen
