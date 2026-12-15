@@ -60,7 +60,11 @@ class FloatingNavigationBar extends StatelessWidget {
     final still = monochrome || media.disableAnimations;
     final highContrast = monochrome || media.highContrast;
     final duration = still ? Duration.zero : const Duration(milliseconds: 160);
-    final foreground = monochrome ? Colors.black : tokens.accent;
+    final foreground = monochrome
+        ? Colors.black
+        : dark || highContrast
+        ? tokens.accent
+        : Color.lerp(tokens.accent, AkribosColors.green900, .5)!;
     final background = monochrome ? Colors.white : tokens.surfaceRaised;
     final muted = monochrome
         ? Colors.black
@@ -70,6 +74,29 @@ class FloatingNavigationBar extends StatelessWidget {
     final selectedBackground = monochrome
         ? const Color(0xffeeeeee)
         : tokens.accentSoft;
+    // On the light surface the fill alone defines the selected area.
+    // Keep enough contrast for the small label even over dark text.
+    final indicatorGradient = highContrast
+        ? null
+        : LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: dark
+                ? [
+                    Color.lerp(
+                      selectedBackground,
+                      foreground,
+                      .09,
+                    )!.withValues(alpha: .84),
+                    selectedBackground.withValues(alpha: .65),
+                  ]
+                : const [Color(0xf2b5e3b0), Color(0xf2a4d89f)],
+          );
+    final indicatorBorder = highContrast
+        ? Border.all(color: foreground, width: 1.5)
+        : dark
+        ? Border.all(color: Colors.white.withValues(alpha: .16))
+        : null;
     final glassHighlight = Color.lerp(
       background,
       Colors.white,
@@ -151,30 +178,11 @@ class FloatingNavigationBar extends StatelessWidget {
                       duration: duration,
                       indicator: BoxDecoration(
                         color: highContrast ? selectedBackground : null,
-                        gradient: highContrast
-                            ? null
-                            : LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Color.lerp(
-                                    selectedBackground,
-                                    foreground,
-                                    .09,
-                                  )!.withValues(alpha: .84),
-                                  selectedBackground.withValues(alpha: .65),
-                                ],
-                              ),
+                        gradient: indicatorGradient,
+                        border: indicatorBorder,
                         borderRadius: BorderRadius.circular(
                           highContrast ? 20 : height / 2,
                         ),
-                        border: highContrast
-                            ? Border.all(color: foreground, width: 1.5)
-                            : Border.all(
-                                color: Colors.white.withValues(
-                                  alpha: dark ? .16 : .7,
-                                ),
-                              ),
                       ),
                       button: (index, highlighted) => _DestinationButton(
                         destination: destinations[index],
