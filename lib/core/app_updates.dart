@@ -331,6 +331,21 @@ class AppUpdateController extends ChangeNotifier {
   SharedPreferences? _prefs;
   Future<void>? _initializing, _checking;
   bool _disposed = false;
+  Future<InstalledAppInfo>? _localInfo;
+
+  // Bootstrap and the first update check can run in either order. Share only
+  // the platform metadata read, never the network request to the store.
+  Future<InstalledAppInfo> get _packageInfo => _localInfo ??= _gateway.info();
+
+  Future<String?> installedVersion() async {
+    if (_disposed) return null;
+    try {
+      return (installed ?? await _packageInfo).version;
+    } catch (_) {
+      // The server has a conservative fallback for clients without a version.
+      return null;
+    }
+  }
 
   bool get showNotice =>
       status == StoreUpdateStatus.available &&
@@ -371,6 +386,8 @@ class AppUpdateController extends ChangeNotifier {
       notifyListeners();
       return Future.value();
     }
+    // A real retry also refreshes installation metadata after a failed read.
+    if (force || _lastCheck != null) _localInfo = null;
     return _checking = _check().whenComplete(() => _checking = null);
   }
 
@@ -380,8 +397,7 @@ class AppUpdateController extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
-      // Refresh storefront/installation metadata on every real check.
-      final info = await _gateway.info();
+      final info = await _packageInfo;
       if (_disposed) return;
       installed = info;
       notifyListeners();

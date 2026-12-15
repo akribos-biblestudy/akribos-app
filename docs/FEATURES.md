@@ -70,3 +70,5 @@ erreichbar; mobile API-Schlüsselverwaltung und ein weiterer Konto-Eintrag unter
 
 Angemeldete Nutzer sehen neue Veröffentlichungen im Hinweis „Neu bei Akribos“
 und finden das Archiv sowie ihre Newsletter-Einstellung unter Mehr → Neuigkeiten.
+Hinweis und Archiv zeigen nur App-Neuerungen bis einschließlich der installierten
+Version. Auf verfügbare Updates weist die App separat hin.
