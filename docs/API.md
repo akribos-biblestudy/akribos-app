@@ -271,9 +271,9 @@ Die App wartet dafür nur auf lokale Paketdaten. Die Store-Prüfung läuft unabh
 Der Server berücksichtigt App-Veröffentlichungen bis einschließlich dieser Version
 für den Hinweis, das Archiv, die Seitenzahl, verlinkte Einträge und Lesebestätigungen.
 Ohne gültige Version entfällt der Header. Der Server verwendet dann als Obergrenze
-`0.9.0`, die erste Version mit nativem Archiv. Web-Veröffentlichungen und
-redaktionelle Beiträge bleiben davon unberührt. Die Version steuert nur die Anzeige
-und gewährt keine Berechtigungen.
+`0.9.0`, die erste Version mit nativem Archiv. Web-Veröffentlichungen erscheinen
+ausschließlich im Browser. Redaktionelle Beiträge bleiben sichtbar. Die Version
+steuert nur die Anzeige und gewährt keine Berechtigungen.
 
 Ein unterstützender Server liefert im Bootstrap `unreadNews` als `null` oder
 `{id, title}`. Angemeldete Konten öffnen das native Archiv über „Mehr“ oder den
