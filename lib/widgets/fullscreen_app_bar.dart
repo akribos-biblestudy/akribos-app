@@ -30,6 +30,8 @@ class FullscreenAppBar extends StatelessWidget {
     builder: (context, constraints) {
       final width = constraints.maxWidth;
       final center = width / 2;
+      final theme = Theme.of(context);
+      final ios = theme.platform == TargetPlatform.iOS;
       final system = MediaQuery.viewPaddingOf(context);
       final cutouts = MediaQuery.displayFeaturesOf(context).where(
         (feature) =>
@@ -62,10 +64,13 @@ class FullscreenAppBar extends StatelessWidget {
         }
       }
       if (cutouts.isEmpty && top > 0) {
-        // Some platforms report only a safe area. Leave a central opening
-        // wide enough for a notch while using the strips to either side.
+        // iOS commonly reports only the safe area. A tall top inset is a
+        // proxy for the island. Allow 160pt including clearance, retaining
+        // the wider reservation on phones with a shallow, wide notch.
         hasCentralOpening = true;
-        final opening = math.min(width * .55, 220.0);
+        final opening = ios && top > _toolbarHeight
+            ? 160.0
+            : math.min(width * .55, 220.0);
         leftLaneEnd = center - opening / 2;
         rightLaneStart = center + opening / 2;
       }
@@ -81,15 +86,11 @@ class FullscreenAppBar extends StatelessWidget {
 
       // On a narrow iPhone, Back takes the logo's place. Both sides still
       // have a full touch target without moving the header below the island.
-      final showTitle = onBack == null || leftLaneEnd - left >= 2 * _target;
-      final theme = Theme.of(context);
+      final showTitle = onBack == null || leftLaneEnd - left >= _target + 108;
       final height = hasRoomBesideCamera
           ? math.max(top, _toolbarHeight)
           : top + _toolbarHeight;
-      final centerOnCamera =
-          hasRoomBesideCamera &&
-          hasCentralOpening &&
-          theme.platform == TargetPlatform.iOS;
+      final centerOnCamera = hasRoomBesideCamera && hasCentralOpening && ios;
       final toolbarTop = centerOnCamera
           ? ((islandCenter ?? height / 2) - _target / 2).clamp(
               0.0,

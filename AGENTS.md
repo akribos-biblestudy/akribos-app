@@ -52,7 +52,9 @@ are browsable as visual cards and by swipe. Sources are in docs/MOBILE-DESIGN.md
 Android uses system Back without a back button beside the logo. iOS subpages
 with actual history retain a chevron. On narrow iPhones it replaces the wordmark
 when the camera leaves room for only one 48pt target. Keep the controls and the
-reading slot centered on the island or the top safe band. Shell subpages share one Navigator route:
+reading slot centered on the island or the top safe band. Prefer reported cutout
+bounds. Without them reserve 160pt centrally for tall iOS insets, keeping the
+wider notch clearance on older phones. Shell subpages share one Navigator route:
 their edge gesture must use the same guarded back path. Pushed routes use Flutter's
 native pop gesture. Keep the Reader, active editors and storage guards protected.
 The moving reading label keeps its final text width throughout the transition.

@@ -350,8 +350,13 @@ void main() {
         expect(tester.getSize(header).height, 62);
         expect(tester.getCenter(leading).dy, 31);
         expect(tester.getCenter(account).dy, 31);
-        expect(tester.getRect(leading).right, lessThanOrEqualTo(91));
-        expect(tester.getRect(account).left, greaterThanOrEqualTo(311));
+        expect(tester.getRect(leading).right, lessThanOrEqualTo(121));
+        expect(tester.getRect(account).left, greaterThanOrEqualTo(281));
+        if (subpage) {
+          expect(logo, findsNothing);
+        } else {
+          expect(tester.getSize(logo).width, greaterThanOrEqualTo(95));
+        }
         expect(tester.getSize(leading).width, greaterThanOrEqualTo(48));
         expect(leading.hitTestable(), findsOneWidget);
         expect(account.hitTestable(), findsOneWidget);
@@ -436,6 +441,13 @@ void main() {
         expect(rect.center.dy, island.center.dy);
         expect(rect.overlaps(island), isFalse);
       }
+      await layout(
+        const Size(375, 812),
+        const EdgeInsets.only(top: 44),
+        const [],
+      );
+      expect(tester.getRect(find.byWidget(title)).right, lessThanOrEqualTo(85));
+      expect(tester.getSize(find.byKey(slot)).width, greaterThanOrEqualTo(48));
       await layout(
         const Size(874, 402),
         const EdgeInsets.symmetric(horizontal: 62),
