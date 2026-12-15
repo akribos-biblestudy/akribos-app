@@ -111,27 +111,40 @@ void main() {
   final more = find.byKey(const ValueKey('navigation-Mehr'));
   final indicator = find.byKey(const ValueKey('navigation-indicator'));
 
-  testWidgets('the light indicator has a distinct green fill without a rim', (
-    tester,
-  ) async {
-    await tester.pumpWidget(frame());
-    final decoration =
-        tester.widget<DecoratedBox>(indicator).decoration as BoxDecoration;
-    expect(decoration.border, isNull);
-    final label = tester.widget<Text>(
-      find.descendant(of: reader, matching: find.text('Lesen')),
-    );
-    final ink = label.style!.color!.computeLuminance();
-    for (final color in decoration.gradient!.colors) {
-      final lightest = Color.alphaBlend(color, Colors.white);
-      final darkest = Color.alphaBlend(color, Colors.black);
-      expect(lightest.g - lightest.r, greaterThan(.14));
+  testWidgets(
+    'the pale green indicator has a light upper edge and a soft shadow',
+    (tester) async {
+      await tester.pumpWidget(frame());
+      final decoration =
+          tester.widget<DecoratedBox>(indicator).decoration as BoxDecoration;
+      expect(decoration.border, isNull);
+      final edges = decoration.boxShadow!;
       expect(
-        (darkest.computeLuminance() + .05) / (ink + .05),
-        greaterThanOrEqualTo(4.5),
+        edges.any((edge) => edge.offset.dy < 0 && edge.color.r == 1),
+        isTrue,
       );
-    }
-  });
+      expect(
+        edges.any(
+          (edge) =>
+              edge.offset.dy > 0 && edge.blurRadius > 1 && edge.color.r < .5,
+        ),
+        isTrue,
+      );
+      final label = tester.widget<Text>(
+        find.descendant(of: reader, matching: find.text('Lesen')),
+      );
+      final ink = label.style!.color!.computeLuminance();
+      for (final color in decoration.gradient!.colors) {
+        final lightest = Color.alphaBlend(color, Colors.white);
+        final darkest = Color.alphaBlend(color, Colors.black);
+        expect(lightest.g - lightest.r, inInclusiveRange(.05, .11));
+        expect(
+          (darkest.computeLuminance() + .05) / (ink + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    },
+  );
 
   for (final direction in TextDirection.values) {
     testWidgets(

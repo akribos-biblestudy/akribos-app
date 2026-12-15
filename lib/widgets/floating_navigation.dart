@@ -74,8 +74,8 @@ class FloatingNavigationBar extends StatelessWidget {
     final selectedBackground = monochrome
         ? const Color(0xffeeeeee)
         : tokens.accentSoft;
-    // On the light surface the fill alone defines the selected area.
-    // Keep enough contrast for the small label even over dark text.
+    // Light glass catches the light along the upper edge only. The lower
+    // shadow gives the indicator depth without a uniform white outline.
     final indicatorGradient = highContrast
         ? null
         : LinearGradient(
@@ -90,7 +90,7 @@ class FloatingNavigationBar extends StatelessWidget {
                     )!.withValues(alpha: .84),
                     selectedBackground.withValues(alpha: .65),
                   ]
-                : const [Color(0xf2b5e3b0), Color(0xf2a4d89f)],
+                : const [Color(0xe6dbedd7), Color(0xe6c9dfc4)],
           );
     final indicatorBorder = highContrast
         ? Border.all(color: foreground, width: 1.5)
@@ -180,6 +180,28 @@ class FloatingNavigationBar extends StatelessWidget {
                         color: highContrast ? selectedBackground : null,
                         gradient: indicatorGradient,
                         border: indicatorBorder,
+                        boxShadow: dark || highContrast
+                            ? null
+                            : const [
+                                BoxShadow(
+                                  color: Color(0xc0ffffff),
+                                  offset: Offset(0, -1),
+                                  blurStyle: BlurStyle.outer,
+                                  blurRadius: .6,
+                                ),
+                                BoxShadow(
+                                  color: Color(0x302a5426),
+                                  offset: Offset(0, 1),
+                                  blurStyle: BlurStyle.outer,
+                                  blurRadius: 1.2,
+                                ),
+                                BoxShadow(
+                                  color: Color(0x162a5426),
+                                  offset: Offset(0, 2),
+                                  blurStyle: BlurStyle.outer,
+                                  blurRadius: 4,
+                                ),
+                              ],
                         borderRadius: BorderRadius.circular(
                           highContrast ? 20 : height / 2,
                         ),
