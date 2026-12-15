@@ -254,7 +254,16 @@ void main() {
       expect(request.uri.queryParameters['bundleId'], 'de.akribos.app');
       expect(
         request.headers.keys.map((key) => key.toLowerCase()),
-        isNot(contains(anyOf('cookie', 'authorization', 'x-akribos-app'))),
+        isNot(
+          contains(
+            anyOf(
+              'cookie',
+              'authorization',
+              'x-akribos-app',
+              'x-akribos-installed-version',
+            ),
+          ),
+        ),
       );
       expect(request.followRedirects, isFalse);
       expect(await gateway.openStore(_ios, result.update!), isTrue);

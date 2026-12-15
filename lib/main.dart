@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'features/reading_plan_preview/plan_screen.dart';
 import 'features/reading_plan_preview/reader_strip.dart';
 import 'core/app_updates.dart';
 import 'core/deep_link.dart';
+import 'core/installed_version_header.dart';
 import 'core/operator_browser.dart';
 import 'features/account/account_screen.dart';
 import 'features/account/auth_screen.dart';
@@ -81,6 +83,7 @@ class _AkribosAppState extends State<AkribosApp> with WidgetsBindingObserver {
   late final AppApi _api =
       widget.api ??
       AppApi(
+        dio: Dio()..interceptors.add(InstalledVersionHeader(_updates)),
         server: const String.fromEnvironment(
           'AKRIBOS_SERVER',
           defaultValue: 'https://akribos.de',

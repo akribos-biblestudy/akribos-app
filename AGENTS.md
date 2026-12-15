@@ -412,6 +412,12 @@ verlassener Leseansicht nicht mehr angewendet.
 For signed-in accounts, server bootstrap field `unreadNews` enables the native
 news archive, account-level read receipts and newsletter preference. Older servers
 omit the field. Read and subscription changes are separate explicit actions.
+Send the installed X.Y.Z marketing version in `x-akribos-installed-version` only
+to the configured server's `/api/app/*` endpoints, starting with the first bootstrap.
+Share the local package read with the update controller without waiting for store
+availability. The server filters app releases before choosing the newest item,
+paginating and acknowledging posts. Clients without a valid version receive app
+releases through 0.9.0, the first native archive version.
 
 Der sichtbare Online-/Offline-Reader und die Notizbibliothek einschließlich
 geöffneter Dokumente halten das Display nur im Vordergrund aktiv. Die Shell

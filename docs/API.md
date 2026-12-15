@@ -262,6 +262,19 @@ Kapitel direkt aus ihrem Offline-Paket.
 
 ## Neuigkeiten
 
+Bei Anfragen an `/api/app/*` des eigenen Servers sendet die App
+`x-akribos-installed-version` mit der installierten Version im Format `X.Y.Z`.
+Sie liest sie schon für den ersten Bootstrap aus dem Android-Paket bzw. iOS-Bundle.
+Die Buildnummer und eine eventuell angebotene Store-Version bleiben außen vor.
+Die App wartet dafür nur auf lokale Paketdaten. Die Store-Prüfung läuft unabhängig.
+
+Der Server berücksichtigt App-Veröffentlichungen bis einschließlich dieser Version
+für den Hinweis, das Archiv, die Seitenzahl, verlinkte Einträge und Lesebestätigungen.
+Ohne gültige Version entfällt der Header. Der Server verwendet dann als Obergrenze
+`0.9.0`, die erste Version mit nativem Archiv. Web-Veröffentlichungen und
+redaktionelle Beiträge bleiben davon unberührt. Die Version steuert nur die Anzeige
+und gewährt keine Berechtigungen.
+
 Ein unterstützender Server liefert im Bootstrap `unreadNews` als `null` oder
 `{id, title}`. Angemeldete Konten öffnen das native Archiv über „Mehr“ oder den
 Hinweis. Die Seite `/news` liefert `entries` mit `id, title, body, publishedAt, read`
