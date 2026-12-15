@@ -21,12 +21,14 @@ Widget frame({
   double scale = 1,
   double keyboard = 0,
   bool eInk = false,
+  bool highContrast = false,
   ValueChanged<int>? onSelected,
 }) => MaterialApp(
   theme: buildAkribosTheme(Brightness.light, eInk: eInk),
   home: MediaQuery(
     data: MediaQueryData(
       textScaler: TextScaler.linear(scale),
+      highContrast: highContrast,
       viewInsets: EdgeInsets.only(bottom: keyboard),
       padding: const EdgeInsets.only(bottom: 24),
     ),
@@ -100,6 +102,24 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('navigation-Notizen')));
       expect(selection, 2);
       semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'glass is clipped to the navigation and disabled in high contrast',
+    (tester) async {
+      await tester.pumpWidget(frame());
+      final glass = find.byType(BackdropFilter);
+      final surface = find.byKey(const ValueKey('floating-navigation-surface'));
+      expect(glass, findsOneWidget);
+      expect(tester.getRect(glass), tester.getRect(surface));
+      expect(
+        find.ancestor(of: glass, matching: find.byType(ClipRRect)),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(frame(highContrast: true));
+      await tester.pumpAndSettle();
+      expect(glass, findsNothing);
     },
   );
 

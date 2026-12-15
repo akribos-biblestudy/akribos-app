@@ -1,6 +1,6 @@
 # Umfang der nativen Nutzeroberfläche
 
-Stand vom 12. Dezember 2026 für Android und iOS auf Smartphones und Tablets.
+Stand vom 15. Dezember 2026 für Android und iOS auf Smartphones und Tablets.
 Alle Einträge beziehen sich auf normale Nutzer
 und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand steht in
 [VALIDATION.md](VALIDATION.md).
@@ -13,7 +13,7 @@ und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand st
 | Lokaler Readerstand | Tabs, Lesestellen, Tabgruppen, Suchen und Notizfilter pro Gerät, Server und Konto im sicheren Speicher; eigener Gaststand, Wiederherstellung bei Neustart |
 | Offline | Ausdrücklich vom Server für Offline freigegebene Bibeln, Kommentare, Parallelstellen und Lexika können pro Konto verschlüsselt auf dem Gerät gespeichert und ohne Netz gelesen werden. Die Stellenwahl nutzt dabei die Kapitel des heruntergeladenen Werks. Schreibende Aktionen bleiben online. Ein Widerruf wird bei der nächsten erfolgreichen Rechteprüfung wirksam. |
 | Unabhängigkeit | Keine Übernahme oder Änderung von Browser-Arbeitsbereichen, keine Synchronisierung der Tabs zwischen App-Geräten, keine Workspace-Verwaltung |
-| Telefon/Tablet | Floating-Hauptnavigation, Wischwechsel zwischen allen Werken, optionale Notizenspalte zum aktuellen Kapitel mit Seitenwechsel in Einstellungen, automatischer Einspaltenrückfall bei wenig Platz, Fensterwechsel ohne Umordnung der lokalen Tabs |
+| Telefon/Tablet | Schwebende Hauptnavigation in Mattglasoptik (deckend bei hohem Kontrast und E-Ink), kompakte Kopfzeile neben der Kameraaussparung, Wischwechsel zwischen allen Werken, optionale Notizenspalte zum aktuellen Kapitel mit Seitenwechsel in Einstellungen, automatischer Einspaltenrückfall bei wenig Platz, Fensterwechsel ohne Umordnung der lokalen Tabs |
 | E-Ink | Kontrastreiche helle Darstellung, reduzierte Animationen, fortlaufendes Scrollen, erkennbare Markierungen ohne Farberkennung |
 | Suche | Wort-/Phrasensuche, Vorschläge, Buchfilter und Seiten; beim Öffnen übernimmt die Hauptnavigation das aktuelle Reader-Werk samt Titel und sucht bei geändertem Werk den bisherigen Begriff erneut; lokale Werksuche im Tabmenü |
 | Wortstudium | Herunterwischbarer Lexikon-Dialog bei Wortklick ohne aktive Auswahl, Strong-Artikel, Quellwort/Position, Morphologie, Übersetzungsformen, Häufigkeiten und Fundstellen |

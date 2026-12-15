@@ -46,6 +46,7 @@ class FullscreenAppBar extends StatelessWidget {
       var leftLaneEnd = center;
       var rightLaneStart = center;
       var hasCentralOpening = false;
+      double? islandCenter;
       for (final feature in cutouts) {
         final cutout = feature.bounds;
         top = math.max(top, cutout.bottom);
@@ -55,6 +56,7 @@ class FullscreenAppBar extends StatelessWidget {
           right = math.max(right, width - cutout.left + _cameraGap);
         } else {
           hasCentralOpening = true;
+          if (cutout.top > 0) islandCenter = cutout.center.dy;
           leftLaneEnd = math.min(leftLaneEnd, cutout.left - _cameraGap);
           rightLaneStart = math.max(rightLaneStart, cutout.right + _cameraGap);
         }
@@ -69,7 +71,7 @@ class FullscreenAppBar extends StatelessWidget {
       }
 
       final hasRoomBesideCamera =
-          leftLaneEnd - left >= (onBack == null ? _target : 2 * _target) &&
+          leftLaneEnd - left >= _target &&
           width - right - rightLaneStart >= _target;
       if (!hasRoomBesideCamera) {
         left = system.left + _cornerInset;
@@ -77,20 +79,40 @@ class FullscreenAppBar extends StatelessWidget {
         leftLaneEnd = width - right - _target;
       }
 
-      final toolbarTop =
-          (hasRoomBesideCamera ? 0.0 : top) + _toolbarHeight - _target;
-      final readingLeft = left + 12;
+      // On a narrow iPhone, Back takes the logo's place. Both sides still
+      // have a full touch target without moving the header below the island.
+      final showTitle = onBack == null || leftLaneEnd - left >= 2 * _target;
+      final theme = Theme.of(context);
+      final height = hasRoomBesideCamera
+          ? math.max(top, _toolbarHeight)
+          : top + _toolbarHeight;
+      final centerOnCamera =
+          hasRoomBesideCamera &&
+          hasCentralOpening &&
+          theme.platform == TargetPlatform.iOS;
+      final toolbarTop = centerOnCamera
+          ? ((islandCenter ?? height / 2) - _target / 2).clamp(
+              0.0,
+              height - _target,
+            )
+          : height - _target;
+      final readingLeft =
+          left + (leftLaneEnd - left - _target).clamp(0.0, 12.0);
       final readingEnd = hasRoomBesideCamera && hasCentralOpening
           ? leftLaneEnd
           : width - right;
-      final theme = Theme.of(context);
       final bar = ReadingChrome(
         visible: visible,
         child: Material(
           color: theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface,
           shape: theme.appBarTheme.shape,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(left, toolbarTop, right, 0),
+            padding: EdgeInsets.fromLTRB(
+              left,
+              toolbarTop,
+              right,
+              height - toolbarTop - _target,
+            ),
             child: SizedBox(
               height: _target,
               child: Row(
@@ -111,7 +133,7 @@ class FullscreenAppBar extends StatelessWidget {
                               onPressed: onBack,
                             ),
                           ),
-                        Flexible(child: title),
+                        if (showTitle) Flexible(child: title),
                       ],
                     ),
                   ),
@@ -125,7 +147,7 @@ class FullscreenAppBar extends StatelessWidget {
       );
       return SizedBox(
         width: width,
-        height: math.max(top, toolbarTop + _target),
+        height: height,
         child: Stack(
           alignment: Alignment.topLeft,
           children: [

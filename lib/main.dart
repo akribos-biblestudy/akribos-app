@@ -2013,52 +2013,56 @@ class _AppShellState extends State<_AppShell>
               children: [
                 header,
                 Expanded(
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeTop: true,
-                    child: SafeArea(
-                      top: false,
-                      bottom: false,
-                      child: Column(
-                        children: [
-                          if (_ready &&
-                              user.isNotEmpty &&
-                              unreadNews.isNotEmpty &&
-                              !_focusedReading &&
-                              Uri.parse(_path).path != '/news')
-                            ListTile(
-                              dense: true,
-                              leading: const Icon(Icons.campaign_outlined),
-                              title: const Text('Neu bei Akribos'),
-                              subtitle: Text(
-                                asString(unreadNews['title']),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                  // Read the Scaffold's measured navigation inset, including
+                  // when the reader scrolls behind the floating surface.
+                  child: Builder(
+                    builder: (bodyContext) => MediaQuery.removePadding(
+                      context: bodyContext,
+                      removeTop: true,
+                      child: SafeArea(
+                        top: false,
+                        bottom: false,
+                        child: Column(
+                          children: [
+                            if (_ready &&
+                                user.isNotEmpty &&
+                                unreadNews.isNotEmpty &&
+                                !_focusedReading &&
+                                Uri.parse(_path).path != '/news')
+                              ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.campaign_outlined),
+                                title: const Text('Neu bei Akribos'),
+                                subtitle: Text(
+                                  asString(unreadNews['title']),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => _open(
+                                  Uri(
+                                    path: '/news',
+                                    queryParameters: {
+                                      'entry': asString(unreadNews['id']),
+                                    },
+                                  ).toString(),
+                                ),
                               ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _open(
-                                Uri(
-                                  path: '/news',
-                                  queryParameters: {
-                                    'entry': asString(unreadNews['id']),
-                                  },
-                                ).toString(),
+                            if (_ready && !readerVisible)
+                              ReadingChrome(
+                                visible: !_focusedReading,
+                                child: const AppUpdateNotice(),
                               ),
+                            Expanded(
+                              child: !_ready
+                                  ? _startup(context)
+                                  : IndexedStack(
+                                      index: _activeBranch,
+                                      children: List.generate(4, _branchScreen),
+                                    ),
                             ),
-                          if (_ready && !readerVisible)
-                            ReadingChrome(
-                              visible: !_focusedReading,
-                              child: const AppUpdateNotice(),
-                            ),
-                          Expanded(
-                            child: !_ready
-                                ? _startup(context)
-                                : IndexedStack(
-                                    index: _activeBranch,
-                                    children: List.generate(4, _branchScreen),
-                                  ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -2115,12 +2119,35 @@ class _AppShellState extends State<_AppShell>
                     ),
                   ],
                 );
-                return readerVisible
-                    ? ColoredBox(
-                        color: Theme.of(context).scaffoldBackgroundColor,
-                        child: navigation,
-                      )
-                    : navigation;
+                if (!readerVisible ||
+                    MediaQuery.viewInsetsOf(context).bottom > 0) {
+                  return navigation;
+                }
+                final paper = Theme.of(context).scaffoldBackgroundColor;
+                if (widget.eInk || MediaQuery.highContrastOf(context)) {
+                  return ColoredBox(color: paper, child: navigation);
+                }
+                // Fade the last lines into the paper around the glass. Keep
+                // the text visible to the blur without showing it below the bar.
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        paper.withValues(alpha: 0),
+                        paper.withValues(alpha: .60),
+                        paper.withValues(alpha: .32),
+                        paper,
+                      ],
+                      stops: const [0, .18, .36, .64],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: navigation,
+                  ),
+                );
               },
             ),
           ),

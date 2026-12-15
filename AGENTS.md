@@ -42,13 +42,17 @@ Ordinary app use requires no API key, USB or ADB. The ignored artifact and its S
 file are written to `artifacts/`; store signing remains a separate explicit task.
 
 Keep the PWA palette and compact reader chrome; the floating bottom navigation has
-16px side margins and 18px below the surface in addition to the system safe area. It has
-no expensive backdrop blur and explicit E-Ink behavior. E-Ink
+16px side margins. Android adds 18px to the bottom safe area. On iOS use the larger
+of 16pt and the home indicator inset. Clip the frosted backdrop to the rounded
+surface. Keep E-Ink and high contrast opaque. The reader obtains its scroll inset
+from the Scaffold body below the measured navigation bar. E-Ink
 navigation uses opaque black 2px boundaries: a frame around the bottom bar and separators
 below the app header and resource navigation; keep these independent of shadows or gray fills. Reader tabs
 are browsable as visual cards and by swipe. Sources are in docs/MOBILE-DESIGN.md.
 Android uses system Back without a back button beside the logo. iOS subpages
-with actual history retain a chevron. Shell subpages share one Navigator route:
+with actual history retain a chevron. On narrow iPhones it replaces the wordmark
+when the camera leaves room for only one 48pt target. Keep the controls and the
+reading slot centered on the island or the top safe band. Shell subpages share one Navigator route:
 their edge gesture must use the same guarded back path. Pushed routes use Flutter's
 native pop gesture. Keep the Reader, active editors and storage guards protected.
 The moving reading label keeps its final text width throughout the transition.

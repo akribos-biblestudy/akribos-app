@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -21,10 +22,8 @@ class FloatingNavigationDestination {
 
 /// A compact, inset destination bar for phone and tablet windows.
 ///
-/// Use as Scaffold.bottomNavigationBar; the surrounding paper remains visible
-/// through the outer margins. SafeArea protects the home indicator, while the
-/// body remains above the bar. The surface is opaque to avoid filtering live
-/// scrolling text beneath it.
+/// Only the rounded surface filters the reader behind it. High contrast and
+/// E-Ink keep a solid surface with an explicit border.
 /// No navigation occurs internally: the owner can flush edits before switching.
 class FloatingNavigationBar extends StatelessWidget {
   const FloatingNavigationBar({
@@ -52,6 +51,9 @@ class FloatingNavigationBar extends StatelessWidget {
     if (hideWhenKeyboardOpen && media.viewInsets.bottom > 0) {
       return const SizedBox.shrink();
     }
+    final theme = Theme.of(context);
+    final ios = theme.platform == TargetPlatform.iOS;
+    final dark = theme.brightness == Brightness.dark;
     final tokens = AkribosThemeTokens.of(context);
     final monochrome = eInk || tokens.eInk;
     final still = monochrome || media.disableAnimations;
@@ -59,7 +61,15 @@ class FloatingNavigationBar extends StatelessWidget {
     final duration = still ? Duration.zero : const Duration(milliseconds: 160);
     final foreground = monochrome ? Colors.black : tokens.accent;
     final background = monochrome ? Colors.white : tokens.surfaceRaised;
-    const labelStyle = TextStyle(
+    final muted = monochrome
+        ? Colors.black
+        : highContrast
+        ? theme.colorScheme.onSurface
+        : Color.lerp(tokens.muted, theme.colorScheme.onSurface, .22)!;
+    final selectedBackground = monochrome
+        ? const Color(0xffeeeeee)
+        : tokens.accentSoft.withValues(alpha: highContrast ? 1 : .86);
+    final labelStyle = theme.textTheme.labelSmall!.copyWith(
       fontSize: 11,
       height: 1.15,
       fontWeight: FontWeight.w600,
@@ -68,8 +78,9 @@ class FloatingNavigationBar extends StatelessWidget {
 
     return SafeArea(
       top: false,
+      minimum: EdgeInsets.only(bottom: ios ? 16 : 0),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+        padding: EdgeInsets.fromLTRB(16, 8, 16, ios ? 0 : 18),
         child: Align(
           alignment: Alignment.bottomCenter,
           heightFactor: 1,
@@ -92,16 +103,28 @@ class FloatingNavigationBar extends StatelessWidget {
                   painter.dispose();
                 }
                 final height = math.max(60.0, labelHeight + 46);
-                final radius = BorderRadius.circular(26);
+                final radius = BorderRadius.circular(
+                  highContrast ? 26 : (height + 10) / 2,
+                );
                 final surface = DecoratedBox(
                   decoration: BoxDecoration(
-                    color: background,
+                    color: highContrast ? background : null,
+                    gradient: highContrast
+                        ? null
+                        : LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              background.withValues(alpha: dark ? .78 : .70),
+                              background.withValues(alpha: dark ? .66 : .56),
+                            ],
+                          ),
                     border: Border.all(
                       color: monochrome
                           ? Colors.black
                           : highContrast
-                          ? Theme.of(context).colorScheme.onSurface
-                          : tokens.line,
+                          ? theme.colorScheme.onSurface
+                          : Colors.white.withValues(alpha: dark ? .22 : .9),
                       width: monochrome ? 2 : (highContrast ? 1.5 : 1),
                     ),
                     borderRadius: radius,
@@ -124,10 +147,8 @@ class FloatingNavigationBar extends StatelessWidget {
                                   : () => onSelected!(index),
                               height: height,
                               foreground: foreground,
-                              muted: monochrome ? Colors.black : tokens.muted,
-                              selectedBackground: monochrome
-                                  ? const Color(0xffeeeeee)
-                                  : tokens.accentSoft,
+                              muted: muted,
+                              selectedBackground: selectedBackground,
                               highContrast: highContrast,
                               duration: duration,
                               labelStyle: labelStyle,
@@ -156,7 +177,17 @@ class FloatingNavigationBar extends StatelessWidget {
                             ),
                           ],
                   ),
-                  child: FocusTraversalGroup(child: surface),
+                  child: FocusTraversalGroup(
+                    child: highContrast
+                        ? surface
+                        : ClipRRect(
+                            borderRadius: radius,
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+                              child: surface,
+                            ),
+                          ),
+                  ),
                 );
               },
             ),
@@ -239,7 +270,9 @@ class _DestinationButtonState extends State<_DestinationButton> {
                   color: widget.selected || _pressed
                       ? widget.selectedBackground
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(
+                    widget.highContrast ? 20 : widget.height / 2,
+                  ),
                   border: Border.all(
                     color: borderVisible
                         ? widget.foreground
