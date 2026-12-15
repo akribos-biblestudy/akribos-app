@@ -17,8 +17,9 @@ sind im normalen Betrieb nicht beteiligt.
 Die öffentliche Produktionsbasis der App-API ist **`https://akribos.de/api/app`**. In der Flutter-App
 wird als Server **`https://akribos.de`** verwendet. Öffentliche Bibeltexte, verfügbare Werke, Suche und
 öffentliche Hilfeseiten funktionieren auf Protokollebene ohne Registrierung, Sitzungscookie
-oder API-Schlüssel. Die native Hilfe zeigt derzeit einen lokalen Platzhalter und lädt die
-Webhilfe nicht. `x-akribos-app: 1` bezeichnet lediglich die Protokollversion und ist kein Geheimnis. Die aktuelle
+oder API-Schlüssel. Die App zeigt ihre Kurzanleitungen lokal. Erst „Video im Browser“
+öffnet den passenden öffentlichen Abschnitt unter `/help/mobil` oder `/help/leseplaene`
+auf dem konfigurierten Server. Die App übergibt dabei keine Sitzungsdaten. `x-akribos-app: 1` bezeichnet lediglich die Protokollversion und ist kein Geheimnis. Die aktuelle
 App setzt zusätzlich `x-akribos-reader-mode: local`, um Readerzustand ausschließlich auf dem
 Gerät zu verwalten.
 

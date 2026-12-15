@@ -86,9 +86,10 @@ steht kein eigener Suchbutton. Beim Öffnen übernimmt die Hauptnavigation „Su
 aktuelle Werk mit Titel und führt einen vorhandenen Suchbegriff bei einem Werkwechsel
 erneut aus. Das Werk wird im Reader gewählt.
 
-„Mehr“ enthält unter anderem „Über Akribos“ und einen lokalen Hilfeplatzhalter.
-Eine Anleitung für die fertige App steht noch aus; die offenen Aufgaben stehen in
-[docs/TODO.md](docs/TODO.md). Die Recherche und die Übertragung auf Akribos stehen in
+Unter „Mehr → Hilfe & Anleitungen“ lassen sich die Schritte für Notizen, E-Ink und
+Lesepläne direkt in der App nachlesen. „Video im Browser“ öffnet die passende Anleitung
+mit deutschen Untertiteln auf dem konfigurierten Akribos-Server.
+Die Recherche und die Übertragung auf Akribos stehen in
 [docs/MOBILE-DESIGN.md](docs/MOBILE-DESIGN.md).
 
 ## Entwicklung

@@ -253,8 +253,11 @@ translations, never only filter a loaded page.
 The library header offers Notes and Preparations tabs and keeps the trash in its overflow.
 The Reader's tab overview has no separate Notes button. More has no duplicate Preparations destination. Import, template management and preparation
 column editing are excluded from mobile UI; moving documents between existing steps remains.
-Help currently shows a local placeholder, never the web help catalogue. After the app is
-finished, write separate Android/iOS phone/tablet instructions as a later task (docs/TODO.md).
+Help stays native and app-specific. Keep instructions available without a help request.
+On explicit tap, open the matching public video section via openOperatorPage at the configured
+origin. Only use fixed article paths and anchors. An incoming /help URL can select a local
+lesson but must never become the browser target. Keep the anchors in sync with the web help
+catalogue and cover them in test/core/operator_browser_test.dart.
 The Search destination uses exactly the visible Reader resource, names it, and reruns the
 existing query when that resource changes. It must never silently search other translations.
 Android app links require the matching public signer association on akribos.de. iOS release

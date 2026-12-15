@@ -996,7 +996,7 @@ void main() {
       expect(find.text('Über Akribos'), findsOneWidget);
       await scope.open('/help/reading/old-web-guide');
       await tester.pumpAndSettle();
-      expect(find.text('Die App-Hilfe entsteht noch'), findsOneWidget);
+      expect(find.text('Wie erstelle ich einen Leseplan?'), findsOneWidget);
       expect(api.pageCalls.any((p) => p.startsWith('/help')), isFalse);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
