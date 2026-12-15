@@ -72,15 +72,16 @@ Ein Tipp auf die Versnummer wählt den ganzen Vers. Wer ein markiertes Wort
 gedrückt hält, wählt sofort die gespeicherte Markierung aus. Das gilt auch
 für Strong-Wörter und Auszüge über mehrere Verse. Bei Überlappungen gewinnt
 der Bereich mit den wenigsten Wörtern. Ohne passende Wortmarkierung wird
-der ganze Vers ausgewählt. Ein kurzer Strong-Tipp öffnet das Lexikon.
+der ganze Vers ausgewählt. Ein kurzer Tipp auf ein Strong-Wort öffnet das
+Lexikon nur ohne aktive Auswahl.
 
 Schon beim Halten erscheint die Auswahlfläche mit zwei Griffen. Wer einen
 Griff verschiebt oder direkt vom gedrückten Wort aus zieht, passt die Auswahl
 wortweise an. Erneutes langes Drücken in der aktiven Markierung wählt das
 einzelne Wort.
 
-Bei vollständig ausgewählten Versen ergänzt ein Tipp auf die Nummer oder auf
-ein Wort ohne Strong-Verknüpfung den unmittelbar benachbarten Vers. Das geht
+Bei vollständig ausgewählten Versen ergänzt ein Tipp auf die Nummer oder ein
+beliebiges Wort den unmittelbar benachbarten Vers, auch bei Strong-Wörtern. Das geht
 auch am Übergang zum nächsten Kapitel. Ein Tipp auf den ersten oder letzten
 gewählten Vers entfernt ihn. Ein Tipp auf einen weiter entfernten Vers oder
 mitten in einen gewählten Bereich hebt die Auswahl auf. Es bleiben keine Lücken.

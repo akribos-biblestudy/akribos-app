@@ -3165,7 +3165,11 @@ class _ChapterPaneState extends State<_ChapterPane> {
           '${cell['verse']}${cell['verseEnd'] == null ? '' : '–${cell['verseEnd']}'}',
       highlights: _highlights(chapter, cell),
       onOpen: () => widget.onSelect(chapter, cell, reference),
-      onWord: (word, position) => widget.onWord(reference, word, position),
+      // A Strong span would win the tap before the paragraph can handle it.
+      // Let whole verses and excerpts use the same hits as untagged words.
+      onWord: widget.wordRange == null
+          ? (word, position) => widget.onWord(reference, word, position)
+          : null,
       onSelect: () => widget.onSelect(chapter, cell, reference),
       selected: widget.selectedKeys
           .split('|')
@@ -3569,6 +3573,7 @@ class _ChapterPaneState extends State<_ChapterPane> {
       widget.fontScale,
       widget.versePerLine,
       widget.selectionMode,
+      widget.wordRange != null,
       widget.selectedKeys,
       widget.resource['direction'],
       Theme.of(context),
