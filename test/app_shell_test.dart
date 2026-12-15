@@ -599,6 +599,51 @@ void main() {
   });
 
   testWidgets(
+    'sliding from Lesen past Tabs only opens the final destination after the guard',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _SeedApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      final reader = find.byType(ReaderScreen);
+      final scope = AppScope.of(tester.element(reader));
+      final owner = Object();
+      var attempts = 0;
+      scope.setNavigationGuard(owner, () async => ++attempts == 2);
+      await tester.pumpAndSettle();
+      Offset center(String label) =>
+          tester.getCenter(find.byKey(ValueKey('navigation-$label')));
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final finger = await tester.startGesture(center('Lesen'));
+        await tester.pump(const Duration(milliseconds: 650));
+        await finger.moveTo(center('Tabs'));
+        await tester.pumpAndSettle();
+        expect(reader, findsOneWidget);
+        expect(attempts, attempt);
+        await finger.moveTo(center('Mehr'));
+        await tester.pump();
+        expect(attempts, attempt);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(attempts, attempt + 1);
+        expect(
+          find.text('Dein Studium'),
+          attempt == 0 ? findsNothing : findsOneWidget,
+        );
+        expect(
+          tester
+              .getCenter(find.byKey(const ValueKey('navigation-indicator')))
+              .dx,
+          closeTo(center(attempt == 0 ? 'Lesen' : 'Mehr').dx, 1),
+        );
+      }
+      scope.setNavigationGuard(owner, null);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'section switches retain the reader and search without new page loads',
     (tester) async {
       SharedPreferences.setMockInitialValues({});

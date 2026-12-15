@@ -44,7 +44,10 @@ file are written to `artifacts/`; store signing remains a separate explicit task
 Keep the PWA palette and compact reader chrome; the floating bottom navigation has
 16px side margins. Android adds 18px to the bottom safe area. On iOS use the larger
 of 16pt and the home indicator inset. Clip the frosted backdrop to the rounded
-surface. Keep E-Ink and high contrast opaque. The reader obtains its scroll inset
+surface. Sliding across the bar previews the target locally. Only release over a
+different destination invokes the shell's guarded navigation. A cancelled slide
+or a return to the original destination must not trigger the repeat tap on Lesen.
+Keep E-Ink and high contrast opaque. The reader obtains its scroll inset
 from the Scaffold body below the measured navigation bar. E-Ink
 navigation uses opaque black 2px boundaries: a frame around the bottom bar and separators
 below the app header and resource navigation; keep these independent of shadows or gray fills. Reader tabs

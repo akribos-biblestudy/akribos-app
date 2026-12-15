@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/akribos_theme.dart';
 
@@ -68,7 +69,12 @@ class FloatingNavigationBar extends StatelessWidget {
         : Color.lerp(tokens.muted, theme.colorScheme.onSurface, .22)!;
     final selectedBackground = monochrome
         ? const Color(0xffeeeeee)
-        : tokens.accentSoft.withValues(alpha: highContrast ? 1 : .86);
+        : tokens.accentSoft;
+    final glassHighlight = Color.lerp(
+      background,
+      Colors.white,
+      dark ? .26 : 1,
+    )!;
     final labelStyle = theme.textTheme.labelSmall!.copyWith(
       fontSize: 11,
       height: 1.15,
@@ -115,46 +121,76 @@ class FloatingNavigationBar extends StatelessWidget {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              background.withValues(alpha: dark ? .78 : .70),
-                              background.withValues(alpha: dark ? .66 : .56),
+                              glassHighlight.withValues(
+                                alpha: dark ? .42 : .78,
+                              ),
+                              background.withValues(alpha: dark ? .52 : .44),
+                              background.withValues(alpha: dark ? .40 : .30),
+                              glassHighlight.withValues(
+                                alpha: dark ? .30 : .65,
+                              ),
                             ],
+                            stops: const [0, .14, .88, 1],
                           ),
                     border: Border.all(
                       color: monochrome
                           ? Colors.black
                           : highContrast
                           ? theme.colorScheme.onSurface
-                          : Colors.white.withValues(alpha: dark ? .22 : .9),
+                          : Colors.white.withValues(alpha: dark ? .33 : .95),
                       width: monochrome ? 2 : (highContrast ? 1.5 : 1),
                     ),
                     borderRadius: radius,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(5),
-                    child: Row(
-                      children: [
-                        for (
-                          var index = 0;
-                          index < destinations.length;
-                          index++
-                        )
-                          Expanded(
-                            child: _DestinationButton(
-                              destination: destinations[index],
-                              selected: selectedIndex == index,
-                              onPressed: onSelected == null
-                                  ? null
-                                  : () => onSelected!(index),
-                              height: height,
-                              foreground: foreground,
-                              muted: muted,
-                              selectedBackground: selectedBackground,
-                              highContrast: highContrast,
-                              duration: duration,
-                              labelStyle: labelStyle,
-                            ),
-                          ),
-                      ],
+                    child: _DestinationStrip(
+                      count: destinations.length,
+                      selected: selectedIndex,
+                      onSelected: onSelected,
+                      duration: duration,
+                      indicator: BoxDecoration(
+                        color: highContrast ? selectedBackground : null,
+                        gradient: highContrast
+                            ? null
+                            : LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color.lerp(
+                                    selectedBackground,
+                                    foreground,
+                                    .09,
+                                  )!.withValues(alpha: .84),
+                                  selectedBackground.withValues(alpha: .65),
+                                ],
+                              ),
+                        borderRadius: BorderRadius.circular(
+                          highContrast ? 20 : height / 2,
+                        ),
+                        border: highContrast
+                            ? Border.all(color: foreground, width: 1.5)
+                            : Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: dark ? .16 : .7,
+                                ),
+                              ),
+                      ),
+                      button: (index, highlighted) => _DestinationButton(
+                        destination: destinations[index],
+                        selected: selectedIndex == index,
+                        highlighted: highlighted,
+                        onPressed: onSelected == null
+                            ? null
+                            : () => onSelected!(index),
+                        height: height,
+                        foreground: foreground,
+                        muted: muted,
+                        selectedBackground: selectedBackground,
+                        highContrast: highContrast,
+                        duration: duration,
+                        labelStyle: labelStyle,
+                      ),
                     ),
                   ),
                 );
@@ -183,7 +219,7 @@ class FloatingNavigationBar extends StatelessWidget {
                         : ClipRRect(
                             borderRadius: radius,
                             child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+                              filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                               child: surface,
                             ),
                           ),
@@ -198,10 +234,114 @@ class FloatingNavigationBar extends StatelessWidget {
   }
 }
 
+/// During a drag only the indicator and icon tint move. The selected screen
+/// and its accessibility state belong to the shell until it accepts the change.
+class _DestinationStrip extends StatefulWidget {
+  const _DestinationStrip({
+    required this.count,
+    required this.selected,
+    required this.onSelected,
+    required this.duration,
+    required this.indicator,
+    required this.button,
+  });
+
+  final int count, selected;
+  final ValueChanged<int>? onSelected;
+  final Duration duration;
+  final Decoration indicator;
+  final Widget Function(int index, bool highlighted) button;
+
+  @override
+  State<_DestinationStrip> createState() => _DestinationStripState();
+}
+
+class _DestinationStripState extends State<_DestinationStrip> {
+  double? _drag;
+
+  void _cancel() {
+    if (_drag != null) setState(() => _drag = null);
+  }
+
+  void _release(DragEndDetails details) {
+    final target = _drag?.round();
+    _cancel();
+    // A repeat tap on Lesen opens the tab grid. Sliding back to Lesen
+    // should leave the current reader alone.
+    if (target != null && target != widget.selected) {
+      widget.onSelected?.call(target);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth / widget.count;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      final enabled = widget.onSelected != null;
+      final position = _drag ?? widget.selected.toDouble();
+
+      void follow(Offset point) {
+        final x = rtl ? constraints.maxWidth - point.dx : point.dx;
+        final next = (x / width - .5).clamp(0.0, widget.count - 1.0);
+        if (next == _drag) return;
+        if (next.round() != (_drag?.round() ?? widget.selected) &&
+            widget.duration != Duration.zero) {
+          HapticFeedback.selectionClick();
+        }
+        setState(() => _drag = next);
+      }
+
+      // An accepted Flutter drag also ends on a system pointer cancellation.
+      // Discard its provisional position before the drag recognizer ends.
+      return Listener(
+        onPointerCancel: (_) => _cancel(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onHorizontalDragStart: enabled
+              ? (d) => follow(d.localPosition)
+              : null,
+          onHorizontalDragUpdate: enabled
+              ? (d) => follow(d.localPosition)
+              : null,
+          onHorizontalDragEnd: enabled ? _release : null,
+          onHorizontalDragCancel: _cancel,
+          child: Stack(
+            children: [
+              AnimatedPositionedDirectional(
+                duration: _drag == null ? widget.duration : Duration.zero,
+                curve: Curves.easeOutCubic,
+                start: position * width,
+                width: width,
+                top: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  key: const ValueKey('navigation-indicator'),
+                  decoration: widget.indicator,
+                ),
+              ),
+              Row(
+                children: [
+                  for (var index = 0; index < widget.count; index++)
+                    Expanded(
+                      child: widget.button(index, index == position.round()),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _DestinationButton extends StatefulWidget {
   const _DestinationButton({
     required this.destination,
     required this.selected,
+    required this.highlighted,
     required this.onPressed,
     required this.height,
     required this.foreground,
@@ -212,7 +352,7 @@ class _DestinationButton extends StatefulWidget {
     required this.labelStyle,
   });
   final FloatingNavigationDestination destination;
-  final bool selected, highContrast;
+  final bool selected, highlighted, highContrast;
   final VoidCallback? onPressed;
   final double height;
   final Color foreground, muted, selectedBackground;
@@ -226,8 +366,7 @@ class _DestinationButtonState extends State<_DestinationButton> {
   bool _focused = false, _pressed = false;
   @override
   Widget build(BuildContext context) {
-    final color = widget.selected ? widget.foreground : widget.muted;
-    final borderVisible = _focused || (widget.highContrast && widget.selected);
+    final color = widget.highlighted ? widget.foreground : widget.muted;
     return Semantics(
       key: ValueKey('navigation-${widget.destination.label}'),
       container: true,
@@ -238,6 +377,8 @@ class _DestinationButtonState extends State<_DestinationButton> {
       onTap: widget.onPressed,
       child: ExcludeSemantics(
         child: Tooltip(
+          // A pause before sliding must not give a long-press tooltip the drag.
+          triggerMode: TooltipTriggerMode.manual,
           message: widget.destination.semanticLabel ?? widget.destination.label,
           child: FocusableActionDetector(
             enabled: widget.onPressed != null,
@@ -267,16 +408,14 @@ class _DestinationButtonState extends State<_DestinationButton> {
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
                 decoration: BoxDecoration(
-                  color: widget.selected || _pressed
+                  color: _pressed && !widget.highlighted
                       ? widget.selectedBackground
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(
                     widget.highContrast ? 20 : widget.height / 2,
                   ),
                   border: Border.all(
-                    color: borderVisible
-                        ? widget.foreground
-                        : Colors.transparent,
+                    color: _focused ? widget.foreground : Colors.transparent,
                     width: 1.5,
                   ),
                 ),
@@ -285,7 +424,7 @@ class _DestinationButtonState extends State<_DestinationButton> {
                   children: [
                     IconTheme(
                       data: IconThemeData(size: 23, color: color),
-                      child: widget.selected
+                      child: widget.highlighted
                           ? widget.destination.selectedIcon ??
                                 widget.destination.icon
                           : widget.destination.icon,

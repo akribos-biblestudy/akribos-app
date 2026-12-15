@@ -2137,7 +2137,7 @@ class _AppShellState extends State<_AppShell>
                       colors: [
                         paper.withValues(alpha: 0),
                         paper.withValues(alpha: .60),
-                        paper.withValues(alpha: .32),
+                        paper.withValues(alpha: .10),
                         paper,
                       ],
                       stops: const [0, .18, .36, .64],

@@ -59,6 +59,12 @@ der Systemabstand für die Home-Geste, mindestens 16 Punkte. Android behält
 der abgerundeten Fläche. Ein Verlauf blendet den Lesetext zum Rand hin aus.
 Am Kapitelende bleibt genug Platz, um die letzte Zeile über die Leiste zu scrollen.
 
+Beim waagerechten Wischen über die Hauptnavigation folgt die grüne Auswahl dem
+Finger. Beim Loslassen öffnet die App das gewählte Ziel nach der üblichen
+Speicherprüfung. Das Überstreichen von „Tabs“ öffnet keine Zwischenansicht.
+Wer zum Ausgangspunkt zurückwischt oder die Geste abbricht, bleibt im bisherigen
+Bereich. Ein erneuter Tipp auf „Lesen“ öffnet weiterhin die Tabübersicht.
+
 ## Wortstudie und Tagdarstellung
 
 Wortklicks öffnen ausschließlich Lexikoninhalte als fast bildschirmhohen Dialog von unten.

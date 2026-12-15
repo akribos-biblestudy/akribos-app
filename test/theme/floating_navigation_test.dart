@@ -9,11 +9,8 @@ const destinations = [
     icon: Icon(Icons.menu_book_outlined),
   ),
   FloatingNavigationDestination(label: 'Suchen', icon: Icon(Icons.search)),
+  FloatingNavigationDestination(label: 'Tabs', icon: Icon(Icons.tab)),
   FloatingNavigationDestination(label: 'Notizen', icon: Icon(Icons.edit_note)),
-  FloatingNavigationDestination(
-    label: 'Sammlungen',
-    icon: Icon(Icons.bookmarks_outlined),
-  ),
   FloatingNavigationDestination(label: 'Mehr', icon: Icon(Icons.more_horiz)),
 ];
 
@@ -22,6 +19,7 @@ Widget frame({
   double keyboard = 0,
   bool eInk = false,
   bool highContrast = false,
+  TextDirection direction = TextDirection.ltr,
   ValueChanged<int>? onSelected,
 }) => MaterialApp(
   theme: buildAkribosTheme(Brightness.light, eInk: eInk),
@@ -35,11 +33,14 @@ Widget frame({
     child: Scaffold(
       extendBody: true,
       body: const Text('Inhalt'),
-      bottomNavigationBar: FloatingNavigationBar(
-        destinations: destinations,
-        selectedIndex: 0,
-        onSelected: onSelected ?? (_) {},
-        eInk: eInk,
+      bottomNavigationBar: Directionality(
+        textDirection: direction,
+        child: FloatingNavigationBar(
+          destinations: destinations,
+          selectedIndex: 0,
+          onSelected: onSelected ?? (_) {},
+          eInk: eInk,
+        ),
       ),
     ),
   ),
@@ -100,8 +101,74 @@ void main() {
         ),
       );
       await tester.tap(find.byKey(const ValueKey('navigation-Notizen')));
-      expect(selection, 2);
+      expect(selection, 3);
       semantics.dispose();
+    },
+  );
+
+  final reader = find.byKey(const ValueKey('navigation-Lesen'));
+  final tabs = find.byKey(const ValueKey('navigation-Tabs'));
+  final more = find.byKey(const ValueKey('navigation-Mehr'));
+  final indicator = find.byKey(const ValueKey('navigation-indicator'));
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'the indicator follows the finger past Tabs and commits once on release, $direction',
+      (tester) async {
+        final calls = <int>[];
+        await tester.pumpWidget(
+          frame(direction: direction, onSelected: calls.add),
+        );
+        final drag = await tester.startGesture(tester.getCenter(reader));
+        await drag.moveTo(tester.getCenter(tabs));
+        await tester.pump();
+        final between = Offset.lerp(
+          tester.getCenter(tabs),
+          tester.getCenter(more),
+          .25,
+        )!;
+        await drag.moveTo(between);
+        await tester.pump();
+        expect(tester.getCenter(indicator).dx, closeTo(between.dx, 1));
+        await drag.moveTo(tester.getCenter(more));
+        await tester.pump();
+        expect(calls, isEmpty);
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(calls, [4]);
+        // The parent can decline navigation, e.g. if saving an edit failed.
+        expect(
+          tester.getCenter(indicator).dx,
+          closeTo(tester.getCenter(reader).dx, 1),
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'cancelling or dragging back to Lesen never triggers its repeat tap',
+    (tester) async {
+      final calls = <int>[];
+      await tester.pumpWidget(frame(onSelected: calls.add));
+      for (final cancel in [true, false]) {
+        final drag = await tester.startGesture(tester.getCenter(reader));
+        await drag.moveTo(tester.getCenter(tabs));
+        await tester.pump();
+        if (cancel) {
+          await drag.cancel();
+        } else {
+          await drag.moveTo(tester.getCenter(reader));
+          await drag.up();
+        }
+        await tester.pumpAndSettle();
+        expect(calls, isEmpty);
+        expect(
+          tester.getCenter(indicator).dx,
+          closeTo(tester.getCenter(reader).dx, 1),
+        );
+      }
+      await tester.tap(reader);
+      expect(calls, [0]);
     },
   );
 
