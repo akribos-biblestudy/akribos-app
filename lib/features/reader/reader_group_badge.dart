@@ -77,15 +77,27 @@ class ReaderGroupBadge extends StatelessWidget {
         ? ink
         : ReaderLinkGroupColors.baseColor(group) ?? tokens.line;
 
+    final scaler = MediaQuery.textScalerOf(context);
+    final height = heightFor(scaler);
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelSmall!.copyWith(
+        color: ink,
+        fontSize: 12,
+        height: 1.1,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0,
+      ),
+    );
     return Semantics(
       label: group == null ? 'Tabgruppe Keine, unabhängig' : 'Tabgruppe $group',
       selected: selected ? true : null,
       child: ExcludeSemantics(
         child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minWidth: 24,
-            minHeight: heightFor(MediaQuery.textScalerOf(context)),
-          ),
+          constraints: BoxConstraints(minWidth: 24, minHeight: height),
           child: DecoratedBox(
             key: ValueKey('reader-group-badge-$label'),
             decoration: BoxDecoration(
@@ -94,19 +106,25 @@ class ReaderGroupBadge extends StatelessWidget {
               borderRadius: BorderRadius.circular(5),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                  color: ink,
-                  fontSize: 12,
-                  height: 1.1,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0,
-                ),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: group == null
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: text,
+                      )
+                    // A–E have no descenders. Center the capitals (~0.72 em)
+                    // independently of the platform font's line metrics.
+                    : SizedBox(
+                        height: height,
+                        child: Baseline(
+                          baseline: height / 2 + scaler.scale(12) * .36,
+                          baselineType: TextBaseline.alphabetic,
+                          child: text,
+                        ),
+                      ),
               ),
             ),
           ),

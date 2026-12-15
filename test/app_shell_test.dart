@@ -320,6 +320,146 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'iPhone keeps one header beside the island on reader, More, news and About',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      const insets = FakeViewPadding(top: 62, bottom: 34);
+      tester.view.padding = insets;
+      tester.view.viewPadding = insets;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      final api = _NewsApi().._seed['unreadNews'] = null;
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      final header = find.byType(FullscreenAppBar);
+      final back = find.descendant(
+        of: header,
+        matching: find.byTooltip('Zurück'),
+      );
+      final logo = find.bySemanticsLabel('Akribos – Lesen');
+      final account = find.byTooltip('Konto');
+      final surface = find.byKey(const ValueKey('floating-navigation-surface'));
+      void checkHeader({bool subpage = false}) {
+        final leading = subpage ? back : logo;
+        expect(tester.getSize(header).height, 62);
+        expect(tester.getCenter(leading).dy, 31);
+        expect(tester.getCenter(account).dy, 31);
+        expect(tester.getRect(leading).right, lessThanOrEqualTo(121));
+        expect(tester.getRect(account).left, greaterThanOrEqualTo(281));
+        if (subpage) {
+          expect(logo, findsNothing);
+        } else {
+          expect(tester.getSize(logo).width, greaterThanOrEqualTo(95));
+        }
+        expect(tester.getSize(leading).width, greaterThanOrEqualTo(48));
+        expect(leading.hitTestable(), findsOneWidget);
+        expect(account.hitTestable(), findsOneWidget);
+        expect(874 - tester.getBottomLeft(surface).dy, 34);
+      }
+
+      checkHeader();
+      final viewport = find.byType(CustomScrollView).hitTestable().first;
+      expect(
+        MediaQuery.paddingOf(tester.element(viewport)).bottom,
+        greaterThanOrEqualTo(874 - tester.getTopLeft(surface).dy),
+      );
+      await tester.tap(find.text('Mehr'));
+      await tester.pumpAndSettle();
+      checkHeader();
+      for (final title in ['Neuigkeiten', 'Über Akribos']) {
+        await tester.ensureVisible(find.text(title));
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        checkHeader(subpage: true);
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        checkHeader();
+      }
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'the reading target follows a reported island and clears the landscape inset',
+    (tester) async {
+      final slot = GlobalKey();
+      const title = SizedBox(width: 108, height: 48);
+      const account = SizedBox.square(dimension: 48);
+      Future<void> layout(
+        Size size,
+        EdgeInsets insets,
+        List<ui.DisplayFeature> features,
+      ) async {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                viewPadding: insets,
+                displayFeatures: features,
+              ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: FullscreenAppBar(
+                  visible: true,
+                  readingSlot: slot,
+                  title: title,
+                  account: account,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const island = Rect.fromLTRB(134, 13, 268, 53);
+      await layout(const Size(402, 874), const EdgeInsets.only(top: 62), const [
+        ui.DisplayFeature(
+          bounds: island,
+          type: ui.DisplayFeatureType.cutout,
+          state: ui.DisplayFeatureState.unknown,
+        ),
+      ]);
+      for (final item in [
+        find.byWidget(title),
+        find.byWidget(account),
+        find.byKey(slot),
+      ]) {
+        final rect = tester.getRect(item);
+        expect(rect.center.dy, island.center.dy);
+        expect(rect.overlaps(island), isFalse);
+      }
+      await layout(
+        const Size(375, 812),
+        const EdgeInsets.only(top: 44),
+        const [],
+      );
+      expect(tester.getRect(find.byWidget(title)).right, lessThanOrEqualTo(85));
+      expect(tester.getSize(find.byKey(slot)).width, greaterThanOrEqualTo(48));
+      await layout(
+        const Size(874, 402),
+        const EdgeInsets.symmetric(horizontal: 62),
+        const [],
+      );
+      expect(tester.getRect(find.byKey(slot)).left, greaterThan(62));
+      expect(tester.getRect(find.byWidget(account)).right, lessThan(874 - 62));
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('fullscreen header uses the space beside the camera cutout', (
     tester,
   ) async {
@@ -457,6 +597,51 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'sliding from Lesen past Tabs only opens the final destination after the guard',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _SeedApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(AkribosApp(api: api, enableLinks: false));
+      await tester.pumpAndSettle();
+      final reader = find.byType(ReaderScreen);
+      final scope = AppScope.of(tester.element(reader));
+      final owner = Object();
+      var attempts = 0;
+      scope.setNavigationGuard(owner, () async => ++attempts == 2);
+      await tester.pumpAndSettle();
+      Offset center(String label) =>
+          tester.getCenter(find.byKey(ValueKey('navigation-$label')));
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final finger = await tester.startGesture(center('Lesen'));
+        await tester.pump(const Duration(milliseconds: 650));
+        await finger.moveTo(center('Tabs'));
+        await tester.pumpAndSettle();
+        expect(reader, findsOneWidget);
+        expect(attempts, attempt);
+        await finger.moveTo(center('Mehr'));
+        await tester.pump();
+        expect(attempts, attempt);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(attempts, attempt + 1);
+        expect(
+          find.text('Dein Studium'),
+          attempt == 0 ? findsNothing : findsOneWidget,
+        );
+        expect(
+          tester
+              .getCenter(find.byKey(const ValueKey('navigation-indicator')))
+              .dx,
+          closeTo(center(attempt == 0 ? 'Lesen' : 'Mehr').dx, 1),
+        );
+      }
+      scope.setNavigationGuard(owner, null);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'section switches retain the reader and search without new page loads',

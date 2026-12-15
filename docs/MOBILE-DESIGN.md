@@ -14,7 +14,7 @@ oder Logos-Funktionsnamen als eigene Akribos-Funktion übernommen.
 | [Logos Layouts, Abschnitt Mobile](https://support.logos.com/hc/en-us/articles/360016599631-Set-Up-Your-Workspace-with-Layouts) | Tabübersicht mit Plus, Split, zweiter Ressourcenauswahl und Linkgruppen; verschiebbarer Trenner; gespeicherte Layouts; zusätzliche Tablet-Vorlagen. | Vorschaukarten mit echten Werken und Stellen; eine flache Tabfolge auf Telefon und Tablet. Tabs werden ausschließlich lokal pro Gerät gespeichert; Browser-Arbeitsbereiche und Layouteditor werden nicht übernommen. Eine optionale Notizenspalte ergänzt die Bibel auf breiten Fenstern. |
 | [Logos Link Sets, Abschnitt Mobile](https://support.logos.com/hc/en-us/articles/360016827711-How-to-Link-Resources-to-Scroll-Together) | Gleich bezeichnete Gruppen navigieren synchron; zusätzlich einseitiges Follow only. | Vorhandene Akribos-Gruppen A–E sichtbar machen. Einseitiges Folgen ohne eigenes fachliches Modell nicht anbieten. |
 | [Telegram Android, 09.02.2026](https://telegram.org/blog/crafting-android-design-and-more) | Neue Bottom Bar für direkten Wechsel der Hauptbereiche; abschaltbare Effekte. | Kompakte, schwebende Hauptnavigation mit eindeutigem aktiven Ziel und großen Touchflächen. |
-| [Telegram iOS, 03.01.2026](https://telegram.org/blog/new-design-ai-summaries) | Liquid Glass mit Transparenz und Lichtbrechung; Effekte unter Power Saving steuerbar. | Opake Leiste ohne Blur für geringe Renderkosten; E-Ink zusätzlich ohne Bewegungsanimation. |
+| [Telegram iOS, 03.01.2026](https://telegram.org/blog/new-design-ai-summaries) | Liquid Glass mit Transparenz und Lichtbrechung; Effekte unter Power Saving steuerbar. | Mattglas nur innerhalb der gerundeten Leiste. E-Ink und hoher Kontrast bleiben deckend. |
 
 ## Eigenständige Akribos-Regeln
 
@@ -52,6 +52,18 @@ Abstände, Safe Areas, begrenzte Maximalbreite der Bottom Bar, Tastaturverhalten
 E-Ink-Darstellung sind Akribos-Entscheidungen. Die Telegram-Beiträge spezifizieren keine
 verbindlichen Pixelmaße oder Tastaturregel. Akribos verwendet seine eigene Farbpalette,
 Symbole und lokal gebündelten Schriften.
+
+Die untere Leiste hat seitlich 16 Punkte Abstand. Auf dem iPhone gilt unten
+der Systemabstand für die Home-Geste, mindestens 16 Punkte. Android behält
+18 zusätzliche Punkte unter der Leiste. Der Weichzeichner wirkt nur innerhalb
+der abgerundeten Fläche. Ein Verlauf blendet den Lesetext zum Rand hin aus.
+Am Kapitelende bleibt genug Platz, um die letzte Zeile über die Leiste zu scrollen.
+
+Beim waagerechten Wischen über die Hauptnavigation folgt die grüne Auswahl dem
+Finger. Beim Loslassen öffnet die App das gewählte Ziel nach der üblichen
+Speicherprüfung. Das Überstreichen von „Tabs“ öffnet keine Zwischenansicht.
+Wer zum Ausgangspunkt zurückwischt oder die Geste abbricht, bleibt im bisherigen
+Bereich. Ein erneuter Tipp auf „Lesen“ öffnet weiterhin die Tabübersicht.
 
 ## Wortstudie und Tagdarstellung
 
@@ -161,7 +173,11 @@ Palette, Versmenü und Unterstrich dieselbe kräftigere Farbe. Die Geräteauswah
 bleibt lokal.
 
 Die App startet im System-Vollbild. Logo und Kontosymbol stehen oben neben der
-Kameraaussparung und haben Abstand zu den Displayecken. Beim Weiterlesen gleitet
+Kameraaussparung und haben Abstand zu den Displayecken. Auf dem iPhone richtet
+sich die Mitte beider Bedienelemente nach der Kameraaussparung oder ersatzweise
+nach der Mitte des oberen Sicherheitsbereichs. Auf schmalen Unterseiten nimmt
+der Zurück-Pfeil den Platz des Logos ein. Die Höhe bleibt dabei gleich.
+Beim Weiterlesen gleitet
 die obere Menüleiste nach oben und die untere nach unten. Beide verblassen auch
 im E-Ink-Modus. Bei sichtbaren Menüs steht zwischen Buchkürzel und Kapitel
 ein Leerzeichen, etwa „Elberfelder 1905 · Joh 3,16“.
