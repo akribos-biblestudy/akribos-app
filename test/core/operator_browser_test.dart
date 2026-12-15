@@ -114,6 +114,78 @@ void main() {
     });
   }
 
+  testWidgets(
+    'mobile help stays local and opens the selected public lesson only on request',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        host(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: const HelpScreen(path: '/help/not-found?secret=ignored'),
+          ),
+        ),
+      );
+      expect(calls, isEmpty);
+      for (final (label, target) in [
+        ('Wie finde ich Notizen zu einem Kapitel?', '/help/mobil#app--lesen'),
+        ('Wie lese ich auf einem E-Ink-Gerät?', '/help/mobil#app--e-ink'),
+        ('Wie erstelle ich einen Leseplan?', '/help/leseplaene#erstellen'),
+        (
+          'Wie lese ich auf einem anderen Gerät weiter?',
+          '/help/leseplaene#weiterlesen',
+        ),
+        ('Wie hole ich einen Lesetag nach?', '/help/leseplaene#nachholen'),
+        ('Wie teile ich meinen Plan?', '/help/leseplaene#teilen'),
+      ]) {
+        final item = find.text(label);
+        await tester.ensureVisible(item);
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+        expect(calls, isEmpty);
+        final button = find.text('Video im Browser');
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(calls.single.arguments, {
+          'url': 'https://operator.example.test$target',
+        });
+        calls.clear();
+        await tester.ensureVisible(item);
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+      expect(navigations, isEmpty);
+      expect(adapter.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a linked lesson keeps the fallback address visible if the browser cannot open',
+    (tester) async {
+      launches = false;
+      await tester.pumpWidget(
+        host(const HelpScreen(path: '/help/leseplaene?ignore=yes#weiterlesen')),
+      );
+      final button = find.text('Video im Browser');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'https://operator.example.test/help/leseplaene#weiterlesen',
+        ),
+        findsOneWidget,
+      );
+      expect(adapter.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final failedWithException in [false, true]) {
     testWidgets(
       'operator launch failure remains visible (exception: $failedWithException)',

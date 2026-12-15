@@ -45,8 +45,9 @@ im Drei-Punkte-Menü. Import und Vorlagen entfallen, Boardspalten sind nur lesba
 Dokumente können weiterhin zwischen ihnen verschoben werden.
 
 „Mehr“ enthält weiterhin „Über Akribos“, aber keine Einträge für Datenschutz, Impressum oder
-einen manuellen Linkdialog. Die Hilfe ist vorerst ein lokaler Platzhalter. App-spezifische
-Anleitungen entstehen nach Fertigstellung, siehe [TODO.md](TODO.md).
+einen manuellen Linkdialog. „Hilfe & Anleitungen“ bietet aufklappbare Fragen zu
+Notizen, E-Ink und Leseplänen. Jede Antwort steht lokal bereit und verlinkt auf
+den zugehörigen Videoabschnitt im Browser.
 
 Abstände, Safe Areas, begrenzte Maximalbreite der Bottom Bar, Tastaturverhalten und
 E-Ink-Darstellung sind Akribos-Entscheidungen. Die Telegram-Beiträge spezifizieren keine

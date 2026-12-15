@@ -26,9 +26,9 @@ und auf deren aktuelle serverseitige Leserechte. Der tatsächliche Prüfstand st
 | Öffentlich Geteiltes | Öffentliche Sammlungen und veröffentlichte Notizen lesen, Links teilen/öffnen; Links erweitern keine Leserechte |
 | Konto | E-Mail-Code, Passwort mit System-Autofill, erhaltene gültige Anmeldung bei App-Updates, Bestätigungs-/Rücksetzlinks, Profil, Passwort und Abmelden über das Personen-Icon |
 | Einstellungen | Darstellung, E-Ink, Textdarstellung; nach Anmeldung Leseschrift, Standardbibel und Markierungsfarben; Schrift und Stiländerungen aktualisieren den Reader bei gleicher Lesestelle |
-| Mehr | Sammlungen, Lesepläne, Einstellungen, Offline-Werke, Neuigkeiten nach Anmeldung, Hilfeplatzhalter und Über Akribos mit Open-Source-Lizenzen für Pakete und die lokal gebündelten Schriften |
+| Mehr | Sammlungen, Lesepläne, Einstellungen, Offline-Werke, Neuigkeiten nach Anmeldung, Hilfe & Anleitungen und Über Akribos mit Open-Source-Lizenzen für Pakete und die lokal gebündelten Schriften |
 | Version und Updates | Tatsächlich installierte Version/Build in Einstellungen und Über Akribos; automatische sowie manuelle Store-Prüfung, schließbarer Hinweis und freiwilliges Öffnen des Stores nach Speicherung; Google Play und öffentliche App-Store-Listung |
-| Hilfe | Lokaler Platzhalter; eigenständige App-Anleitungen folgen nach Fertigstellung, siehe [TODO.md](TODO.md) |
+| Hilfe | Lokale Kurzanleitungen zu Notizen, E-Ink und Leseplänen. Videos mit deutschen Untertiteln öffnen sich auf Wunsch im Browser. |
 
 Ein schwebender Tabletstift umrahmt antippbare Strong-Wörter und Fußnotenzeichen im Bibeltext. Ohne aktive Auswahl öffnet ein Tipp den Eintrag.
 

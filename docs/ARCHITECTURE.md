@@ -29,7 +29,7 @@ gezielt den Reader nach einem erfolgreichen Flush; normale Bereichswechsel tun d
 | `lib/features/documents` | Notizbibliothek, Ausarbeitungen, Markdown-Editor mit Lesemodus, Entwürfe, Anhänge und Export |
 | `lib/features/collections` | Sammlungen, Mitglieder, Kommentare |
 | `lib/features/account` | Anmeldung, Konto, Markierungsstile |
-| `lib/features/help` | Lokaler Hilfeplatzhalter, Über Akribos und Lizenzen |
+| `lib/features/help` | Lokale App-Anleitungen mit Videolinks, Über Akribos und Lizenzen |
 | `lib/widgets` | Gemeinsame Formulare, Lade-/Fehlerzustände und sicherer HTML-Renderer |
 
 ## Sitzung und Transport
@@ -394,5 +394,7 @@ Veröffentlichung und Geräteverifikation sind getrennte Schritte; ihr tatsächl
 Das iOS-Entitlement `applinks:akribos.de` und der interne TestFlight-Ablauf sind in
 [TESTFLIGHT.md](TESTFLIGHT.md) dokumentiert.
 
-`HelpScreen` zeigt einen lokalen Platzhalter ohne Laden der Webhilfe. Die separate
-App-Hilfe steht in [TODO.md](TODO.md).
+`HelpScreen` enthält aufklappbare Anleitungen für die App. Passende eingehende Pfade
+und Fragmente können eine Anleitung aufklappen. Ein Tipp auf „Video im Browser“ öffnet
+über `openOperatorPage` einen fest hinterlegten Artikelabschnitt beim konfigurierten
+Betreiber. Weder eingehende Parameter noch die App-Sitzung werden weitergegeben.
