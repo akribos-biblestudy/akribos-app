@@ -243,7 +243,7 @@ void main() {
   }
 
   testWidgets(
-    'an unrelated word dismisses a partial selection and a new Strong word still opens',
+    'taps outside an excerpt dismiss it without opening Strong until the next tap',
     (tester) async {
       await openReader(tester);
       for (final other in ['mit', 'Liebe']) {
@@ -253,14 +253,12 @@ void main() {
           glyph(tester, 'neuen', 1),
         );
         expect(find.text('Johannes 1,1 (Auszug)'), findsOneWidget);
-        if (other == 'Liebe') {
-          await tapStrong(tester, glyph(tester, other, 1));
-        } else {
-          await tester.tapAt(glyph(tester, other, 1));
-          await tester.pumpAndSettle();
-        }
-        expect(find.byType(ReaderHighlightPalette), findsNothing);
+        await tester.tapAt(glyph(tester, other, 1));
+        await tester.pumpAndSettle();
+        expect(find.byType(LexiconStudy), findsNothing);
+        expectDeselected(tester);
       }
+      await tapStrong(tester, glyph(tester, 'Liebe', 1));
     },
   );
 
@@ -510,12 +508,21 @@ void main() {
     );
 
     testWidgets(
-      'a Strong tap in the next verse opens its word study instead of extending the selection, flow=$flow',
+      'Strong taps extend and trim a whole-verse selection without opening the lexicon, flow=$flow',
       (tester) async {
         final api = await openReader(tester, flow: flow);
-        await selectVerse(tester, 1, longPress: true, flow: flow);
-        await tapStrong(tester, glyph(tester, 'Liebe', 2), verse: 2);
-        expect(find.text('Johannes 1,1–2'), findsNothing);
+        await selectVerse(tester, 2, longPress: true, flow: flow);
+        for (final (verse, first, last) in [(3, 2, 3), (1, 1, 3), (3, 1, 2)]) {
+          await tester.tapAt(glyph(tester, 'Liebe', verse));
+          await tester.pumpAndSettle();
+          expect(find.byType(LexiconStudy), findsNothing);
+          expectSelection(
+            tester,
+            (verse: first, index: 0),
+            (verse: last, index: 10),
+            'Johannes 1,$first–$last',
+          );
+        }
         expect(api.actions, isEmpty);
       },
     );
@@ -644,7 +651,7 @@ void main() {
   }
 
   testWidgets(
-    'the two grips snap to display words and an active selection still allows Strong',
+    'a Strong tap inside an excerpt leaves both selection grips usable',
     (tester) async {
       final api = await openReader(tester);
       await tester.longPressAt(glyph(tester, 'Liebe', 1));
@@ -655,13 +662,14 @@ void main() {
         (verse: 1, index: 10),
         'Johannes 1,1',
       );
-      await tapStrong(tester, glyph(tester, 'Liebe', 1));
       await tester.longPressAt(glyph(tester, 'Liebe', 1));
       await tester.pumpAndSettle();
       expect(find.text('Johannes 1,1 (Auszug)'), findsOneWidget);
       expect(range(tester)?.first, (verse: 1, index: 4));
       expect(range(tester)?.last, (verse: 1, index: 4));
-      await tapStrong(tester, glyph(tester, 'Liebe', 1));
+      await tester.tapAt(glyph(tester, 'Liebe', 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(LexiconStudy), findsNothing);
       await moveGrip(tester, glyph(tester, 'Hoffnung', 2), leading: false);
       expect(range(tester)?.last, (verse: 2, index: 6));
       await moveGrip(tester, glyph(tester, 'mit', 1), leading: true);

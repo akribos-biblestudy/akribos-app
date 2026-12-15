@@ -190,8 +190,9 @@ Holding again on the active range selects the pressed word. A direct drag always
 starts at that word. Keep the viewport steady until release. Use the same shaded
 text range and two handles for a whole verse and an excerpt. Use shaped UTF-16
 boundaries for grips and hit tests. Keep both handles clear of the toolbar.
-A short tap on a Strong word always opens its lookup. When whole verses are
-selected, a tap on a verse number or untagged word extends the selection by one
+Only offer Strong word lookup when no selection is active. During a selection,
+Strong words behave like all other words, including inside or outside an excerpt.
+When whole verses are selected, a tap on a verse number or word extends the selection by one
 immediate neighbor or removes an endpoint. Tapping a distant verse or an interior
 verse clears the selection. Never leave gaps. Headings, margins and blank line
 tails dismiss the selection without a write.
