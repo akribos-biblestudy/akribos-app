@@ -1,6 +1,8 @@
 import 'package:akribos_app/features/reader/reader_group_badge.dart';
 import 'package:akribos_app/theme/akribos_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget frame({
@@ -16,7 +18,10 @@ Widget frame({
         spacing: 12,
         children: [
           for (final group in ['A', 'B', 'C', 'D', 'E', null])
-            ReaderGroupBadge(linkSet: group, selected: group == 'A'),
+            RepaintBoundary(
+              key: ValueKey('badge-$group'),
+              child: ReaderGroupBadge(linkSet: group, selected: group == 'A'),
+            ),
         ],
       ),
     ),
@@ -24,6 +29,48 @@ Widget frame({
 );
 
 void main() {
+  testWidgets('the visible A–E glyphs are centered inside the badge', (
+    tester,
+  ) async {
+    // Use real glyphs instead of the square Ahem test font.
+    await tester.runAsync(() async {
+      await (FontLoader(
+        'Roboto',
+      )..addFont(rootBundle.load('assets/fonts/akribos-text-bold.ttf'))).load();
+    });
+    await tester.pumpWidget(frame());
+    for (final letter in ReaderLinkGroupColors.base.keys) {
+      final badge = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(ValueKey('badge-$letter')),
+      );
+      expect(badge.size, const Size.square(24));
+      final ink = await tester.runAsync(() async {
+        const ratio = 3;
+        final image = await badge.toImage(pixelRatio: ratio.toDouble());
+        final pixels = (await image.toByteData())!;
+        // Exclude the border of the selected group.
+        const inset = 3 * ratio;
+        var bounds = Rect.zero;
+        for (var y = inset; y < image.height - inset; y++) {
+          for (var x = inset; x < image.width - inset; x++) {
+            if (pixels.getUint8((y * image.width + x) * 4) >= 70) continue;
+            final pixel = Rect.fromLTWH(
+              x / ratio,
+              y / ratio,
+              1 / ratio,
+              1 / ratio,
+            );
+            bounds = bounds.isEmpty ? pixel : bounds.expandToInclude(pixel);
+          }
+        }
+        image.dispose();
+        return bounds;
+      });
+      expect(ink!.center.dx, closeTo(12, .75), reason: letter);
+      expect(ink.center.dy, closeTo(12, .75), reason: letter);
+    }
+  });
+
   test('group identities match the five published web portal colors', () {
     expect(ReaderLinkGroupColors.base, {
       'A': const Color(0xffb9683f),

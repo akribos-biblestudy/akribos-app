@@ -88,7 +88,8 @@ Strong API. Reader bottom sheets dismiss on a deliberate downward pull when the 
 scrollable has reached its start. Content scrolls normally until it reaches that edge. Keep the source Bible mounted with its scroll position and workspace untouched;
 Back and dismiss return to it. Explicit lexicon resources still work as normal tabs. Carry
 source resource, reference, word and wordPosition into lookups. Tab groups use the web
-palette plus visible letters; E-Ink must retain labels without depending on color.
+palette plus visible letters. Center the painted capitals A–E by their baseline
+independently of the platform line height. E-Ink must retain labels without depending on color.
 Do not render the full account tag catalogue in note lists. Keep tag filters on demand and
 tag editing available; large tag collections must not create a wall of chips by default.
 
